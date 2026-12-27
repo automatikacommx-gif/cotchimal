@@ -3,8 +3,6 @@ import {
   activeSupabaseUrl, 
   activeSupabaseAnonKey, 
   isSupabaseConfigured, 
-  setRuntimeSupabaseConfig, 
-  clearRuntimeSupabaseConfig,
   supabase,
   isTableMissingError,
   setSupabaseTablesStatus
@@ -35,8 +33,6 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({
   onShowNotification,
 }) => {
   const [activeTab, setActiveTab] = useState<'config' | 'sql'>('config');
-  const [customUrl, setCustomUrl] = useState(activeSupabaseUrl || '');
-  const [customKey, setCustomKey] = useState(activeSupabaseAnonKey || '');
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string; isPgrst205?: boolean } | null>(null);
   const [copiedSql, setCopiedSql] = useState(false);
@@ -44,16 +40,6 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({
   if (!isOpen) return null;
 
   const isConfigured = isSupabaseConfigured();
-
-  const handleSaveRuntime = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customUrl.trim() || !customKey.trim()) {
-      onShowNotification('Por favor ingresa tanto la URL como la Anon Key de Supabase', 'error');
-      return;
-    }
-    setRuntimeSupabaseConfig(customUrl, customKey);
-    onShowNotification('Credenciales guardadas y cliente reiniciado', 'success');
-  };
 
   const handleTestConnection = async () => {
     setIsTesting(true);
@@ -184,21 +170,20 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({
                 </div>
               </div>
 
-              {/* Form to update runtime credentials */}
-              <form onSubmit={handleSaveRuntime} className="flex flex-col gap-4">
+              {/* Read-only environment configuration info */}
+              <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-bold text-slate-700">
                     Project URL (VITE_SUPABASE_URL)
                   </label>
                   <input
                     type="url"
-                    value={customUrl}
-                    onChange={(e) => setCustomUrl(e.target.value)}
-                    placeholder="https://abcdefghijklm.supabase.co"
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono border border-slate-200 rounded-xl focus:outline-none focus:border-[#D9531E]"
+                    readOnly
+                    value={activeSupabaseUrl || 'No definida'}
+                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono bg-slate-50 text-slate-600 border border-slate-200 rounded-xl focus:outline-none"
                   />
                   <span className="text-[10px] text-slate-400">
-                    Encuéntralo en tu Dashboard de Supabase &gt; Project Settings &gt; API
+                    Configúrala mediante variables de entorno (.env o build args en Easypanel).
                   </span>
                 </div>
 
@@ -207,45 +192,28 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({
                     Anon / Public Key (VITE_SUPABASE_ANON_KEY)
                   </label>
                   <input
-                    type="password"
-                    value={customKey}
-                    onChange={(e) => setCustomKey(e.target.value)}
-                    placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono border border-slate-200 rounded-xl focus:outline-none focus:border-[#D9531E]"
+                    type="text"
+                    readOnly
+                    value={activeSupabaseAnonKey ? '•••••••••••••••••••• (configurada)' : 'No definida'}
+                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono bg-slate-50 text-slate-600 border border-slate-200 rounded-xl focus:outline-none"
                   />
                   <span className="text-[10px] text-slate-400">
-                    La clave pública ("anon public") segura para el navegador
+                    Clave pública ("anon public") inyectada exclusivamente desde variables de entorno.
                   </span>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                   <div className="flex items-center gap-2">
                     <button
-                      type="submit"
-                      className="px-4 py-2 bg-[#D9531E] hover:bg-[#C84B15] text-white text-xs font-bold rounded-xl shadow transition-all"
-                    >
-                      Guardar y Conectar
-                    </button>
-                    <button
                       type="button"
                       onClick={handleTestConnection}
-                      disabled={isTesting || !customUrl}
-                      className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                      disabled={isTesting || !isConfigured}
+                      className="px-4 py-2 bg-[#D9531E] hover:bg-[#C84B15] text-white text-xs font-bold rounded-xl shadow transition-all flex items-center gap-1.5 disabled:opacity-50"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${isTesting ? 'animate-spin' : ''}`} />
                       <span>{isTesting ? 'Probando...' : 'Probar Conexión'}</span>
                     </button>
                   </div>
-
-                  {sessionStorage.getItem('CUSTOM_SUPABASE_URL') && (
-                    <button
-                      type="button"
-                      onClick={clearRuntimeSupabaseConfig}
-                      className="text-xs text-red-600 hover:underline"
-                    >
-                      Restablecer a variables .env
-                    </button>
-                  )}
                 </div>
 
                 {testResult && (
@@ -280,7 +248,7 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({
                     )}
                   </div>
                 )}
-              </form>
+              </div>
 
               {/* Step by step guide */}
               <div className="bg-[#F8FAF8] p-4 rounded-xl border border-[#DEE4DF] flex flex-col gap-2">
@@ -293,7 +261,7 @@ export const SupabaseConfigModal: React.FC<SupabaseConfigModalProps> = ({
                   <li>Ve a <strong className="text-slate-800">SQL Editor</strong> en Supabase.</li>
                   <li>Abre la pestaña <strong className="text-slate-800">"Script SQL de Migración"</strong> arriba y haz clic en <strong className="text-slate-800">Copiar SQL</strong>.</li>
                   <li>Pega el script y ejecútalo (creará las tablas <code className="bg-slate-200 px-1 rounded">profiles</code>, <code className="bg-slate-200 px-1 rounded">clients</code>, <code className="bg-slate-200 px-1 rounded">quotes</code>, <code className="bg-slate-200 px-1 rounded">quote_items</code>, políticas RLS y los 5 clientes de Grupo Chimal).</li>
-                  <li>Copia tu <strong className="text-slate-800">URL</strong> y <strong className="text-slate-800">Anon Key</strong> aquí o en tu archivo <code className="bg-slate-200 px-1 rounded">.env</code>.</li>
+                  <li>Configura tu <strong className="text-slate-800">VITE_SUPABASE_URL</strong> y <strong className="text-slate-800">VITE_SUPABASE_ANON_KEY</strong> en tu archivo <code className="bg-slate-200 px-1 rounded">.env</code> o como build args en Easypanel.</li>
                 </ol>
               </div>
             </div>

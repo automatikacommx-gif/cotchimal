@@ -1,31 +1,11 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-// Lectura de variables de entorno de Vite o credenciales del proyecto configuradas
-const DEFAULT_SUPABASE_URL = 'https://ujhnhunrhbmefzeliwgt.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqaG5odW5yaGJtZWZ6ZWxpd2d0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5NTY2MDUsImV4cCI6MjEwNDUzMjYwNX0.qQHqp2uJgsYUgrugWya2IVWCyIhWqqJ-iXHkzjgUXJ8';
+// Lectura exclusiva de variables de entorno de Vite (definidas en .env o build-time args en Docker/Easypanel)
+const envSupabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
+const envSupabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 
-const envSupabaseUrl = (import.meta as any).env?.VITE_SUPABASE_URL || '';
-const envSupabaseAnonKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || '';
-
-// Permitir configuración dinámica en tiempo de ejecución (si el usuario la ingresa en el modal o la guarda en local)
-let runtimeSupabaseUrl = '';
-let runtimeSupabaseAnonKey = '';
-
-try {
-  runtimeSupabaseUrl = 
-    localStorage.getItem('CUSTOM_SUPABASE_URL') || 
-    sessionStorage.getItem('CUSTOM_SUPABASE_URL') || 
-    '';
-  runtimeSupabaseAnonKey = 
-    localStorage.getItem('CUSTOM_SUPABASE_ANON_KEY') || 
-    sessionStorage.getItem('CUSTOM_SUPABASE_ANON_KEY') || 
-    '';
-} catch {
-  // Ignorar errores de sandbox si storage no está disponible
-}
-
-export const activeSupabaseUrl = (runtimeSupabaseUrl || envSupabaseUrl || DEFAULT_SUPABASE_URL).trim();
-export const activeSupabaseAnonKey = (runtimeSupabaseAnonKey || envSupabaseAnonKey || DEFAULT_SUPABASE_ANON_KEY).trim();
+export const activeSupabaseUrl = envSupabaseUrl.trim();
+export const activeSupabaseAnonKey = envSupabaseAnonKey.trim();
 
 export const isSupabaseConfigured = (): boolean => {
   return (
@@ -103,38 +83,3 @@ export const getSupabaseClient = (): SupabaseClient => {
 };
 
 export const supabase = getSupabaseClient();
-
-/**
- * Guarda credenciales personalizadas de Supabase ingresadas por el usuario en tiempo de ejecución
- */
-export const setRuntimeSupabaseConfig = (url: string, key: string) => {
-  try {
-    const cleanUrl = url.trim();
-    const cleanKey = key.trim();
-    localStorage.setItem('CUSTOM_SUPABASE_URL', cleanUrl);
-    localStorage.setItem('CUSTOM_SUPABASE_ANON_KEY', cleanKey);
-    sessionStorage.setItem('CUSTOM_SUPABASE_URL', cleanUrl);
-    sessionStorage.setItem('CUSTOM_SUPABASE_ANON_KEY', cleanKey);
-    // Reiniciar instancia
-    supabaseInstance = null;
-    window.location.reload();
-  } catch (error) {
-    console.error('Error guardando configuración de Supabase:', error);
-  }
-};
-
-/**
- * Limpia las credenciales en tiempo de ejecución
- */
-export const clearRuntimeSupabaseConfig = () => {
-  try {
-    localStorage.removeItem('CUSTOM_SUPABASE_URL');
-    localStorage.removeItem('CUSTOM_SUPABASE_ANON_KEY');
-    sessionStorage.removeItem('CUSTOM_SUPABASE_URL');
-    sessionStorage.removeItem('CUSTOM_SUPABASE_ANON_KEY');
-    supabaseInstance = null;
-    window.location.reload();
-  } catch (error) {
-    console.error('Error al limpiar configuración:', error);
-  }
-};

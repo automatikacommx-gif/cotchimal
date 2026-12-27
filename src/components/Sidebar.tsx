@@ -1,4 +1,5 @@
 import React from 'react';
+import logoChimal from '../assets/logo-chimal.jpg';
 import { 
   LayoutDashboard, 
   Calculator, 
@@ -31,17 +32,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onQuic
     <aside className="hidden lg:flex fixed left-0 top-0 bottom-0 w-72 bg-[#EFF5F0] border-r border-[#DEE4DF] z-50 flex-col justify-between py-6">
       <div className="flex flex-col gap-6">
         {/* Brand Header */}
-        <div className="px-6 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0F5132] text-white flex items-center justify-center font-bold font-mono text-xl shadow-md">
-            GC
-          </div>
-          <div className="flex flex-col leading-tight">
-            <span className="font-bold text-lg text-[#0F5132] tracking-tight font-heading">
-              GRUPO CHIMAL
-            </span>
-            <span className="text-[11px] text-[#475569] uppercase tracking-wider font-semibold">
-              Soluciones Gráficas
-            </span>
+        <div className="px-4">
+          <div className="bg-white rounded-2xl p-2.5 border border-[#DEE4DF] shadow-xs flex items-center justify-center overflow-hidden hover:border-[#198754]/40 transition-colors">
+            <img
+              src={logoChimal}
+              alt="Grupo Chimal Editores · Soluciones de Impresión"
+              className="w-full h-auto max-h-12 object-contain"
+            />
           </div>
         </div>
 

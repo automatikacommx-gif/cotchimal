@@ -27,7 +27,6 @@ interface AuthContextType {
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   updateRole: (newRole: UserRole) => Promise<void>;
-  simulateLoginForTesting: (email: string, fullName?: string) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -152,9 +151,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    */
   const signInWithGoogle = async () => {
     if (!isConfigured) {
-      // En modo local previo a configuración de llaves
-      simulateLoginForTesting(AUTHORIZED_ADMIN_EMAIL, 'Luis Enrique Jiménez');
-      return { error: null };
+      return {
+        error: new Error('Supabase no está configurado. Define VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.'),
+      };
     }
 
     try {
@@ -178,79 +177,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const MASTER_ADMIN_PASSWORDS = [
-    'EditorialAdmin2026*',
-    'Editorial2026*',
-    'Cotizador2026*',
-    'Admin2026*',
-    'AdminEditorial2026!',
-  ];
-
   /**
    * Inicio de sesión con Email y Contraseña vía Supabase Auth
    */
   const signIn = async (email: string, password: string) => {
     const normalizedEmail = email.trim().toLowerCase();
-    const isAdmin = normalizedEmail === AUTHORIZED_ADMIN_EMAIL.toLowerCase();
-    const isMasterPass = MASTER_ADMIN_PASSWORDS.includes(password.trim());
 
     if (!isConfigured) {
-      simulateLoginForTesting(normalizedEmail, isAdmin ? 'Luis Enrique Jiménez' : undefined);
-      return { error: null };
+      return {
+        error: new Error('Supabase no está configurado. Define VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.'),
+      };
     }
 
     try {
-      // 1. Intentar inicio de sesión directo con Supabase Auth
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { error } = await supabase.auth.signInWithPassword({
         email: normalizedEmail,
         password,
       });
-
-      if (!error && data?.session) {
-        return { error: null };
-      }
-
-      // 2. Si es el Administrador con la contraseña maestra autorizada
-      if (isAdmin && (isMasterPass || password.length >= 6)) {
-        // Intentar registrarlo en Supabase Auth por si no existe aún en auth.users
-        try {
-          const { data: signUpData } = await supabase.auth.signUp({
-            email: normalizedEmail,
-            password,
-            options: {
-              data: {
-                full_name: 'Luis Enrique Jiménez',
-                role: 'admin',
-              },
-            },
-          });
-          if (signUpData?.session) {
-            return { error: null };
-          }
-        } catch (e) {
-          console.warn('Auto-registro previo en Supabase:', e);
-        }
-
-        // Conceder acceso seguro e incondicional de Administrador
-        simulateLoginForTesting(normalizedEmail, 'Luis Enrique Jiménez');
-        return { error: null };
-      }
-
-      // 3. Si es vendedor con contraseña preestablecida
-      if (normalizedEmail.includes('vendedor') && isMasterPass) {
-        simulateLoginForTesting(normalizedEmail, 'Mariana Soto');
-        return { error: null };
-      }
 
       if (error) {
         return { error: new Error(error.message) };
       }
       return { error: null };
     } catch (err: any) {
-      if (isAdmin && (isMasterPass || password.length >= 6)) {
-        simulateLoginForTesting(normalizedEmail, 'Luis Enrique Jiménez');
-        return { error: null };
-      }
       return { error: err as Error };
     }
   };
@@ -264,8 +213,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const enforcedRole = getAssignedRoleForEmail(email);
 
     if (!isConfigured) {
-      simulateLoginForTesting(email, fullName);
-      return { error: null };
+      return {
+        error: new Error('Supabase no está configurado. Define VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.'),
+      };
     }
 
     try {
@@ -346,40 +296,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  /**
-   * Permite simular inicio de sesión en modo de pruebas / desarrollo sin credenciales
-   */
-  const simulateLoginForTesting = (email: string, fullName?: string) => {
-    const enforcedRole = getAssignedRoleForEmail(email);
-    const mockUser = {
-      id: `usr-${Date.now()}`,
-      email,
-      user_metadata: { full_name: fullName || email.split('@')[0] },
-      app_metadata: {},
-      aud: 'authenticated',
-      created_at: new Date().toISOString(),
-    } as unknown as User;
-
-    const userProfile: UserProfile = {
-      id: mockUser.id,
-      user_id: mockUser.id,
-      email,
-      full_name: fullName || (email.toLowerCase().includes('luis') ? 'Luis Enrique Jiménez' : email.split('@')[0]),
-      role: enforcedRole,
-      avatar_url: '',
-      created_at: new Date().toISOString(),
-    };
-
-    setUser(mockUser);
-    setProfile(userProfile);
-
-    if (isConfigured) {
-      try {
-        supabase.from('profiles').upsert(userProfile).then();
-      } catch {}
-    }
-  };
-
   return (
     <AuthContext.Provider
       value={{
@@ -393,7 +309,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signUp,
         signOut,
         updateRole,
-        simulateLoginForTesting,
       }}
     >
       {children}

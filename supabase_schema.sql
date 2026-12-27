@@ -191,34 +191,34 @@ ALTER TABLE public.team_members ENABLE ROW LEVEL SECURITY;
 
 -- Acceso completo para clientes y cotizaciones a roles anon y authenticated
 DROP POLICY IF EXISTS "Permitir todo acceso a profiles" ON public.profiles;
-CREATE POLICY "Permitir todo acceso a profiles" ON public.profiles FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir todo acceso a profiles" ON public.profiles FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 
 DROP POLICY IF EXISTS "Permitir todo acceso a clients" ON public.clients;
-CREATE POLICY "Permitir todo acceso a clients" ON public.clients FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir todo acceso a clients" ON public.clients FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 
 DROP POLICY IF EXISTS "Permitir todo acceso a quotes" ON public.quotes;
-CREATE POLICY "Permitir todo acceso a quotes" ON public.quotes FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir todo acceso a quotes" ON public.quotes FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 
 DROP POLICY IF EXISTS "Permitir todo acceso a quote_items" ON public.quote_items;
-CREATE POLICY "Permitir todo acceso a quote_items" ON public.quote_items FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir todo acceso a quote_items" ON public.quote_items FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 
 DROP POLICY IF EXISTS "Permitir todo acceso a company_settings" ON public.company_settings;
-CREATE POLICY "Permitir todo acceso a company_settings" ON public.company_settings FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir todo acceso a company_settings" ON public.company_settings FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 
 DROP POLICY IF EXISTS "Permitir todo acceso a workshop_machines" ON public.workshop_machines;
-CREATE POLICY "Permitir todo acceso a workshop_machines" ON public.workshop_machines FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir todo acceso a workshop_machines" ON public.workshop_machines FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 
 DROP POLICY IF EXISTS "Permitir todo acceso a paper_catalog" ON public.paper_catalog;
-CREATE POLICY "Permitir todo acceso a paper_catalog" ON public.paper_catalog FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir todo acceso a paper_catalog" ON public.paper_catalog FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 
 DROP POLICY IF EXISTS "Permitir todo acceso a workshop_services" ON public.workshop_services;
-CREATE POLICY "Permitir todo acceso a workshop_services" ON public.workshop_services FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir todo acceso a workshop_services" ON public.workshop_services FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 
 DROP POLICY IF EXISTS "Permitir todo acceso a shipping_zones" ON public.shipping_zones;
-CREATE POLICY "Permitir todo acceso a shipping_zones" ON public.shipping_zones FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir todo acceso a shipping_zones" ON public.shipping_zones FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 
 DROP POLICY IF EXISTS "Permitir todo acceso a team_members" ON public.team_members;
-CREATE POLICY "Permitir todo acceso a team_members" ON public.team_members FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir todo acceso a team_members" ON public.team_members FOR ALL TO authenticated USING (auth.uid() IS NOT NULL) WITH CHECK (auth.uid() IS NOT NULL);
 
 -- 13. TRIGGER: Creación automática de perfil al registrarse nuevo usuario
 CREATE OR REPLACE FUNCTION public.handle_new_user() 
@@ -229,7 +229,7 @@ BEGIN
         new.id, 
         new.email, 
         COALESCE(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
-        COALESCE(new.raw_user_meta_data->>'role', 'admin')
+        'vendedor'
     )
     ON CONFLICT (user_id) DO NOTHING;
     RETURN NEW;

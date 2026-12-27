@@ -205,7 +205,7 @@ export const calculationService = {
     // 3. Merma de tiro / rodaje (3% del tiraje neto, mín 20)
     const runWasteSheets = Math.max(20, Math.ceil(netSheets * 0.03));
 
-    // 4. Merma de acabados post-prensa según guía Printara (2.5% laminado, 1.5% doblez, 2% UV)
+    // 4. Merma de acabados post-prensa (2.5% laminado, 1.5% doblez, 2% UV)
     let finishingWastePct = 0;
     if (offsetLamination !== 'none') finishingWastePct += 0.025;
     if (offsetFolding !== 'none') finishingWastePct += 0.015;
@@ -476,7 +476,7 @@ export const calculationService = {
   },
 
   /**
-   * Cálculo Línea 3: Empaque y Cajas Plegadizas (Ingeniería de Troquel, Imposición y Mermas Printara)
+   * Cálculo Línea 3: Empaque y Cajas Plegadizas (Ingeniería de Troquel, Imposición y Mermas)
    */
   calculateEmpaque(
     params: EmpaqueCalculationParams,

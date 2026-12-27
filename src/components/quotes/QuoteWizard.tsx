@@ -48,7 +48,7 @@ const OffsetWasteCard = React.memo<OffsetWasteCardProps>(({ calc, quantity, offs
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-emerald-900 font-bold text-xs sm:text-sm">
           <Printer className="w-4 h-4 text-[#10B981]" />
-          <span>Cálculo de Merma & Insumos Offset (Estándar Printara)</span>
+          <span>Cálculo de Merma & Insumos Offset</span>
         </div>
         <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#10B981]/20 text-[#059669]">
           {calc.piecesPerSheet} piezas / pliego
@@ -114,7 +114,7 @@ const PackagingEngineeringCard = React.memo<PackagingEngineeringCardProps>(({ ca
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-emerald-900 font-bold text-xs sm:text-sm">
           <Scissors className="w-4 h-4 text-[#10B981]" />
-          <span>Ingeniería de Troquel & Desarrollo Extendido (Printara)</span>
+          <span>Ingeniería de Troquel & Desarrollo Extendido</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#10B981]/20 text-[#059669]">
@@ -239,7 +239,7 @@ export const QuoteWizard: React.FC<QuoteWizardProps> = ({
   const [generalCustomHeight, setGeneralCustomHeight] = useState<number>(28);
   const [generalPaperType, setGeneralPaperType] = useState('Couché brillante');
   const [generalGrammage, setGeneralGrammage] = useState('130g');
-  // Parámetros Offset y Estándar Printara México
+  // Parámetros Offset estándar México
   const [offsetInks, setOffsetInks] = useState<'4/0' | '4/4' | '1/0' | '1/1' | '4/1'>('4/0');
   const [offsetLamination, setOffsetLamination] = useState<'none' | 'mate_1c' | 'mate_2c' | 'brillo_1c' | 'brillo_2c'>('none');
   const [offsetVarnish, setOffsetVarnish] = useState<'none' | 'maquina' | 'uv_registro'>('maquina');
@@ -1134,14 +1134,14 @@ export const QuoteWizard: React.FC<QuoteWizardProps> = ({
                   </div>
                 </div>
 
-                {/* TINTAS & PREPRENSA OFFSET (Estándar Printara México) */}
+                {/* TINTAS & PREPRENSA OFFSET */}
                 <div className="pt-4 border-t border-slate-200/60 flex flex-col gap-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-slate-700 uppercase tracking-wider">
                       TINTAS & PREPRENSA OFFSET
                     </span>
                     <span className="text-[11px] text-slate-400 font-medium">
-                      Guía Técnica Printara
+                      Guía Técnica Offset
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1205,7 +1205,7 @@ export const QuoteWizard: React.FC<QuoteWizardProps> = ({
                   </div>
                 </div>
 
-                {/* TARJETA DINÁMICA DE MERMA Y RENDIMIENTO PRINTARA */}
+                {/* TARJETA DINÁMICA DE MERMA Y RENDIMIENTO OFFSET */}
                 {offsetCalculations && (
                   <OffsetWasteCard
                     calc={offsetCalculations}
@@ -1564,7 +1564,7 @@ export const QuoteWizard: React.FC<QuoteWizardProps> = ({
                   </div>
                 </div>
 
-                {/* TARJETA DINÁMICA DE INGENIERÍA DE TROQUEL & IMPOSICIÓN PRINTARA */}
+                {/* TARJETA DINÁMICA DE INGENIERÍA DE TROQUEL & IMPOSICIÓN */}
                 {packagingCalculations && (
                   <PackagingEngineeringCard
                     calc={packagingCalculations}
@@ -1821,7 +1821,7 @@ export const QuoteWizard: React.FC<QuoteWizardProps> = ({
               </div>
             </div>
 
-            {/* TABLA DE ESCALA DE PRECIOS Y MERMA PRINTARA (Offset General) */}
+            {/* TABLA DE ESCALA DE PRECIOS Y MERMA (Offset General) */}
             {projectType === 'general' && (() => {
               const calc = offsetCalculations;
               if (!calc) return null;
@@ -1831,7 +1831,7 @@ export const QuoteWizard: React.FC<QuoteWizardProps> = ({
                     <div className="flex items-center gap-2">
                       <TrendingDown className="w-4 h-4 text-[#10B981]" />
                       <span className="text-xs font-black text-slate-800 uppercase tracking-wider">
-                        Economía de Escala por Volumen (Guía de Precios México - Printara)
+                        Economía de Escala por Volumen (Guía de Precios México)
                       </span>
                     </div>
                     <span className="text-[10px] font-bold text-slate-400">

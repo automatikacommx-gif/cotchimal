@@ -167,7 +167,21 @@ CREATE TABLE IF NOT EXISTS public.shipping_zones (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
--- 11. POLÍTICAS DE SEGURIDAD ROW LEVEL SECURITY (RLS)
+-- 11. TABLA: team_members (Miembros del Equipo)
+CREATE TABLE IF NOT EXISTS public.team_members (
+    id TEXT PRIMARY KEY,
+    user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    email TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'seller',
+    is_owner BOOLEAN DEFAULT false,
+    role_label TEXT DEFAULT 'Vendedor',
+    access_label TEXT DEFAULT '• Permisos configurados',
+    permissions JSONB DEFAULT '{}'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- 12. POLÍTICAS DE SEGURIDAD ROW LEVEL SECURITY (RLS)
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.clients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.quotes ENABLE ROW LEVEL SECURITY;
@@ -177,19 +191,21 @@ ALTER TABLE public.workshop_machines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.paper_catalog ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.workshop_services ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.shipping_zones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.team_members ENABLE ROW LEVEL SECURITY;
 
--- Acceso completo para clientes y cotizaciones a roles anon y autenticados
-CREATE POLICY "Permitir todo acceso a profiles" ON public.profiles FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Permitir todo acceso a clients" ON public.clients FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Permitir todo acceso a quotes" ON public.quotes FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Permitir todo acceso a quote_items" ON public.quote_items FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Permitir todo acceso a company_settings" ON public.company_settings FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Permitir todo acceso a workshop_machines" ON public.workshop_machines FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Permitir todo acceso a paper_catalog" ON public.paper_catalog FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Permitir todo acceso a workshop_services" ON public.workshop_services FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "Permitir todo acceso a shipping_zones" ON public.shipping_zones FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+-- Acceso restringido exclusivamente a usuarios autenticados
+CREATE POLICY "Permitir acceso autenticado a profiles" ON public.profiles FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir acceso autenticado a clients" ON public.clients FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir acceso autenticado a quotes" ON public.quotes FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir acceso autenticado a quote_items" ON public.quote_items FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir acceso autenticado a company_settings" ON public.company_settings FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir acceso autenticado a workshop_machines" ON public.workshop_machines FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir acceso autenticado a paper_catalog" ON public.paper_catalog FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir acceso autenticado a workshop_services" ON public.workshop_services FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir acceso autenticado a shipping_zones" ON public.shipping_zones FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir acceso autenticado a team_members" ON public.team_members FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
--- 7. TRIGGER: Creación automática de perfil al registrarse nuevo usuario
+-- 13. TRIGGER: Creación automática de perfil al registrarse nuevo usuario (rol por defecto: vendedor)
 CREATE OR REPLACE FUNCTION public.handle_new_user() 
 RETURNS TRIGGER AS $$
 BEGIN
@@ -198,8 +214,9 @@ BEGIN
         new.id, 
         new.email, 
         COALESCE(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
-        COALESCE(new.raw_user_meta_data->>'role', 'admin')
-    );
+        'vendedor'
+    )
+    ON CONFLICT (user_id) DO NOTHING;
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;

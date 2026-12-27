@@ -12,16 +12,17 @@ import { isSupabaseConfigured, subscribeToTablesStatus } from './lib/supabase';
 import { Database, Copy, X } from 'lucide-react';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 
+import { SettingsHub } from './components/settings/SettingsHub';
+import { SupabaseConfigModal } from './components/SupabaseConfigModal';
+
 // Lazy loading diferido de vistas pesadas y modales
 const QuoteWizard = lazy(() => import('./components/quotes/QuoteWizard').then(m => ({ default: m.QuoteWizard })));
-const SettingsHub = lazy(() => import('./components/settings/SettingsHub').then(m => ({ default: m.SettingsHub })));
 const ImpositionCalculator = lazy(() => import('./components/imposition/ImpositionCalculator').then(m => ({ default: m.ImpositionCalculator })));
 const ClientList = lazy(() => import('./components/clients/ClientList').then(m => ({ default: m.ClientList })));
 const QuoteTracker = lazy(() => import('./components/quotes/QuoteTracker').then(m => ({ default: m.QuoteTracker })));
 const QuoteDetailModal = lazy(() => import('./components/quotes/QuoteDetailModal').then(m => ({ default: m.QuoteDetailModal })));
 const ClientModal = lazy(() => import('./components/clients/ClientModal').then(m => ({ default: m.ClientModal })));
 const DeleteClientModal = lazy(() => import('./components/clients/DeleteClientModal').then(m => ({ default: m.DeleteClientModal })));
-const SupabaseConfigModal = lazy(() => import('./components/SupabaseConfigModal').then(m => ({ default: m.SupabaseConfigModal })));
 const AuthModal = lazy(() => import('./components/AuthModal').then(m => ({ default: m.AuthModal })));
 
 const TabLoadingFallback = () => (
@@ -63,7 +64,6 @@ export function AppContent() {
   // Precargar en segundo plano componentes pesados cuando el navegador esté ocioso
   useEffect(() => {
     const timer = setTimeout(() => {
-      import('./components/settings/SettingsHub');
       import('./components/quotes/QuoteWizard');
     }, 1000);
     return () => clearTimeout(timer);
@@ -302,12 +302,14 @@ export function AppContent() {
 
           {activeTab === 'clientes' && (
             <ClientList
+              clients={clients}
               onSelectClientForQuote={handleSelectClientForQuote}
               onOpenCreateModal={handleOpenCreateClient}
               onOpenEditModal={handleOpenEditClient}
               onOpenDeleteModal={handleOpenDeleteClient}
               onShowNotification={showNotification}
               externalSearchQuery={searchQuery}
+              onRefreshClients={refreshClients}
             />
           )}
 

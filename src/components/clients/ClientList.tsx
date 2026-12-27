@@ -6,42 +6,76 @@ import {
   Plus, 
   Pencil, 
   Trash2, 
-  Calculator,
-  Mail,
-  Phone
+  Calculator, 
+  Mail, 
+  Phone,
+  X,
+  RefreshCw
 } from 'lucide-react';
 
 interface ClientListProps {
+  clients?: Client[];
   onSelectClientForQuote: (client: Client) => void;
   onOpenCreateModal: () => void;
   onOpenEditModal: (client: Client) => void;
   onOpenDeleteModal: (client: Client) => void;
   onShowNotification: (msg: string, type: 'success' | 'error' | 'info') => void;
   externalSearchQuery?: string;
+  onRefreshClients?: () => Promise<void>;
 }
 
 export const ClientList: React.FC<ClientListProps> = ({
+  clients: propClients,
   onSelectClientForQuote,
   onOpenCreateModal,
   onOpenEditModal,
   onOpenDeleteModal,
   onShowNotification,
   externalSearchQuery = '',
+  onRefreshClients,
 }) => {
-  const [clients, setClients] = useState<Client[]>([]);
   const [localSearch, setLocalSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [clients, setClients] = useState<Client[]>(() => {
+    if (propClients && propClients.length > 0) return propClients;
+    return clientService.getCachedClients();
+  });
+  const [loading, setLoading] = useState<boolean>(() => {
+    const hasProps = Boolean(propClients && propClients.length > 0);
+    const hasCached = clientService.getCachedClients().length > 0;
+    return !hasProps && !hasCached;
+  });
 
-  const activeSearch = externalSearchQuery || localSearch;
+  // Si el usuario escribe localmente tiene prioridad sobre la búsqueda global del header
+  const activeSearch = localSearch.trim() || externalSearchQuery.trim();
+
+  // Sincronizar inmediatamente si App.tsx actualiza los clientes
+  useEffect(() => {
+    if (propClients && propClients.length > 0 && !activeSearch) {
+      setClients(propClients);
+      setLoading(false);
+    }
+  }, [propClients, activeSearch]);
 
   const fetchClients = async () => {
-    setLoading(true);
+    // Si ya hay clientes visibles, no activamos el spinner bloqueante para evitar parpadeos
+    if (clients.length === 0) {
+      setLoading(true);
+    }
     try {
       const { data, error } = await clientService.getClients('TODOS', activeSearch);
       if (error) {
         console.warn('Nota cargando clientes:', error);
       }
-      setClients(data);
+      if (data && data.length > 0) {
+        setClients(data);
+      } else if (!activeSearch) {
+        const cached = clientService.getCachedClients();
+        if (cached.length > 0) setClients(cached);
+      } else {
+        setClients(data || []);
+      }
+    } catch (err) {
+      console.error('Error al actualizar clientes:', err);
     } finally {
       setLoading(false);
     }
@@ -143,8 +177,18 @@ export const ClientList: React.FC<ClientListProps> = ({
             value={localSearch}
             onChange={(e) => setLocalSearch(e.target.value)}
             placeholder="Buscar por nombre, empresa o RFC..."
-            className="w-full pl-11 pr-4 py-3 bg-[#FAF8F5] border border-[#E9E4D9] rounded-2xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#10B981] transition-all"
+            className="w-full pl-11 pr-10 py-3 bg-[#FAF8F5] border border-[#E9E4D9] rounded-2xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#10B981] transition-all"
           />
+          {localSearch && (
+            <button
+              type="button"
+              onClick={() => setLocalSearch('')}
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              title="Limpiar búsqueda"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         <button

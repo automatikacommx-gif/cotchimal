@@ -105,8 +105,34 @@ export const INITIAL_SEED_CLIENTS: Client[] = [
   },
 ];
 
-// Estado en memoria para cuando no se ha provisto Supabase URL o las tablas no se han creado
-let localClientsStore: Client[] = [...INITIAL_SEED_CLIENTS];
+// Estado en memoria y persistencia local para respuesta inmediata (0 ms)
+const CLIENTS_STORAGE_KEY = 'chimal_clients_cache_v2';
+
+const loadCachedClients = (): Client[] | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(CLIENTS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveCachedClients = (clients: Client[]) => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CLIENTS_STORAGE_KEY, JSON.stringify(clients));
+  } catch {
+    // ignorar errores de cuota de storage
+  }
+};
+
+let localClientsStore: Client[] = loadCachedClients() || [...INITIAL_SEED_CLIENTS];
+let activeGetClientsPromise: Promise<{ data: Client[]; error: string | null }> | null = null;
+let lastClientsFetchTime = 0;
+const CLIENTS_CACHE_TTL_MS = 45 * 1000; // 45 segundos de caché fresca
 
 const getFilteredLocalClients = (categoryFilter?: ClientCategory | 'TODOS', searchQuery?: string): Client[] => {
   let filtered = [...localClientsStore];
@@ -127,74 +153,139 @@ const getFilteredLocalClients = (categoryFilter?: ClientCategory | 'TODOS', sear
 
 export const clientService = {
   /**
-   * Obtiene todos los clientes registrados
+   * Obtiene los clientes de la caché local síncrona en 0 ms
    */
-  async getClients(categoryFilter?: ClientCategory | 'TODOS', searchQuery?: string): Promise<{ data: Client[]; error: string | null }> {
-    if (isSupabaseConfigured()) {
-      try {
-        let query = supabase
-          .from('clients')
-          .select('*')
-          .order('created_at', { ascending: false });
+  getCachedClients(categoryFilter?: ClientCategory | 'TODOS', searchQuery?: string): Client[] {
+    const cached = loadCachedClients();
+    if (cached && cached.length > 0) {
+      localClientsStore = cached;
+    }
+    return getFilteredLocalClients(categoryFilter, searchQuery);
+  },
 
-        if (categoryFilter && categoryFilter !== 'TODOS') {
-          query = query.eq('category', categoryFilter);
-        }
+  /**
+   * Invalida la caché de clientes para forzar consulta a Supabase
+   */
+  invalidateCache() {
+    lastClientsFetchTime = 0;
+  },
 
-        if (searchQuery && searchQuery.trim()) {
-          const q = searchQuery.trim();
-          query = query.or(`business_name.ilike.%${q}%,rfc.ilike.%${q}%,contact_name.ilike.%${q}%`);
-        }
+  /**
+   * Obtiene todos los clientes registrados (desde Supabase con fallback a caché local)
+   */
+  async getClients(
+    categoryFilter?: ClientCategory | 'TODOS',
+    searchQuery?: string,
+    forceReload: boolean = false
+  ): Promise<{ data: Client[]; error: string | null }> {
+    // Si la caché está fresca en memoria y no hay búsqueda específica ni recarga forzada
+    if (
+      !forceReload &&
+      !searchQuery &&
+      lastClientsFetchTime > 0 &&
+      Date.now() - lastClientsFetchTime < CLIENTS_CACHE_TTL_MS &&
+      localClientsStore.length > 0
+    ) {
+      return { data: getFilteredLocalClients(categoryFilter, searchQuery), error: null };
+    }
 
-        const { data, error } = await query;
+    if (activeGetClientsPromise) {
+      const result = await activeGetClientsPromise;
+      return { data: getFilteredLocalClients(categoryFilter, searchQuery), error: result.error };
+    }
 
-        if (error) {
-          if (isTableMissingError(error)) {
+    activeGetClientsPromise = (async () => {
+      if (isSupabaseConfigured()) {
+        try {
+          let query = supabase
+            .from('clients')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+          if (categoryFilter && categoryFilter !== 'TODOS') {
+            query = query.eq('category', categoryFilter);
+          }
+
+          if (searchQuery && searchQuery.trim()) {
+            const q = searchQuery.trim();
+            query = query.or(`business_name.ilike.%${q}%,rfc.ilike.%${q}%,contact_name.ilike.%${q}%`);
+          }
+
+          const { data, error } = await query;
+
+          if (error) {
+            if (isTableMissingError(error)) {
+              setSupabaseTablesStatus(false);
+            } else {
+              console.warn('Nota Supabase clients:', error.message);
+            }
+            return { data: getFilteredLocalClients(categoryFilter, searchQuery), error: null };
+          }
+
+          setSupabaseTablesStatus(true);
+
+          if (data && data.length > 0) {
+            // Agrupación en lote única para cotizaciones (1 sola petición en vez de N en cascada)
+            const statsByClient: Record<string, { total_billed: number; quotes_count: number }> = {};
+            try {
+              const { data: quotesData } = await supabase
+                .from('quotes')
+                .select('client_id, total');
+
+              if (quotesData) {
+                for (const q of quotesData) {
+                  if (!q.client_id) continue;
+                  if (!statsByClient[q.client_id]) {
+                    statsByClient[q.client_id] = { total_billed: 0, quotes_count: 0 };
+                  }
+                  statsByClient[q.client_id].total_billed += Number(q.total || 0);
+                  statsByClient[q.client_id].quotes_count += 1;
+                }
+              }
+            } catch {
+              // Si falla quotes no bloquea la carga de clientes
+            }
+
+            const clientsWithStats: Client[] = data.map((client: any) => ({
+              ...client,
+              total_billed: statsByClient[client.id]?.total_billed ?? client.total_billed ?? 0,
+              quotes_count: statsByClient[client.id]?.quotes_count ?? client.quotes_count ?? 0,
+            }));
+
+            // Actualizar tienda en memoria y almacenamiento persistente si fue consulta global
+            if (!searchQuery && (!categoryFilter || categoryFilter === 'TODOS')) {
+              localClientsStore = clientsWithStats;
+              saveCachedClients(localClientsStore);
+              lastClientsFetchTime = Date.now();
+            }
+
+            return { data: clientsWithStats, error: null };
+          }
+
+          // Si Supabase devuelve 0 filas sin filtro de búsqueda específico, preservar seed store
+          if (!searchQuery && localClientsStore.length > 0) {
+            return { data: getFilteredLocalClients(categoryFilter, searchQuery), error: null };
+          }
+
+          return { data: [], error: null };
+        } catch (err: any) {
+          if (isTableMissingError(err)) {
             setSupabaseTablesStatus(false);
           } else {
-            console.warn('Nota Supabase clients:', error.message);
+            console.warn('Nota Supabase query error:', err?.message || err);
           }
           return { data: getFilteredLocalClients(categoryFilter, searchQuery), error: null };
         }
-
-        setSupabaseTablesStatus(true);
-
-        // Obtener estadísticas de cotizaciones para cada cliente
-        const clientsWithStats = await Promise.all(
-          (data || []).map(async (client: Client) => {
-            try {
-              const { data: quotesData, error: qErr } = await supabase
-                .from('quotes')
-                .select('total')
-                .eq('client_id', client.id);
-
-              if (qErr) {
-                return client;
-              }
-              const total = quotesData?.reduce((acc, curr) => acc + Number(curr.total || 0), 0) || 0;
-              return {
-                ...client,
-                total_billed: total,
-                quotes_count: quotesData?.length || 0,
-              };
-            } catch {
-              return client;
-            }
-          })
-        );
-
-        return { data: clientsWithStats, error: null };
-      } catch (err: any) {
-        if (isTableMissingError(err)) {
-          setSupabaseTablesStatus(false);
-        } else {
-          console.warn('Nota Supabase query error:', err?.message || err);
-        }
-        return { data: getFilteredLocalClients(categoryFilter, searchQuery), error: null };
       }
-    }
 
-    return { data: getFilteredLocalClients(categoryFilter, searchQuery), error: null };
+      return { data: getFilteredLocalClients(categoryFilter, searchQuery), error: null };
+    })();
+
+    try {
+      return await activeGetClientsPromise;
+    } finally {
+      activeGetClientsPromise = null;
+    }
   },
 
   /**
@@ -250,6 +341,8 @@ export const clientService = {
         updated_at: new Date().toISOString(),
       };
       localClientsStore.unshift(newClient);
+      saveCachedClients(localClientsStore);
+      lastClientsFetchTime = 0;
       return newClient;
     };
 
@@ -271,7 +364,11 @@ export const clientService = {
           return { data: local, error: null };
         }
         setSupabaseTablesStatus(true);
-        return { data: data as Client, error: null };
+        const created = data as Client;
+        localClientsStore.unshift(created);
+        saveCachedClients(localClientsStore);
+        lastClientsFetchTime = 0;
+        return { data: created, error: null };
       } catch (err: any) {
         if (isTableMissingError(err)) {
           setSupabaseTablesStatus(false);
@@ -302,6 +399,8 @@ export const clientService = {
         updated_at: new Date().toISOString(),
       };
       localClientsStore[index] = updated;
+      saveCachedClients(localClientsStore);
+      lastClientsFetchTime = 0;
       return { data: updated, error: null };
     };
 
@@ -326,7 +425,16 @@ export const clientService = {
           return updateLocal();
         }
         setSupabaseTablesStatus(true);
-        return { data: data as Client, error: null };
+        const updated = data as Client;
+        const idx = localClientsStore.findIndex((c) => c.id === id);
+        if (idx !== -1) {
+          localClientsStore[idx] = { ...localClientsStore[idx], ...updated };
+        } else {
+          localClientsStore.unshift(updated);
+        }
+        saveCachedClients(localClientsStore);
+        lastClientsFetchTime = 0;
+        return { data: updated, error: null };
       } catch (err: any) {
         if (isTableMissingError(err)) {
           setSupabaseTablesStatus(false);
@@ -346,6 +454,8 @@ export const clientService = {
   async deleteClient(id: string): Promise<{ success: boolean; error: string | null }> {
     const deleteLocal = (): { success: boolean; error: string | null } => {
       localClientsStore = localClientsStore.filter((c) => c.id !== id);
+      saveCachedClients(localClientsStore);
+      lastClientsFetchTime = 0;
       return { success: true, error: null };
     };
 
@@ -365,7 +475,7 @@ export const clientService = {
           return deleteLocal();
         }
         setSupabaseTablesStatus(true);
-        return { success: true, error: null };
+        return deleteLocal();
       } catch (err: any) {
         if (isTableMissingError(err)) {
           setSupabaseTablesStatus(false);

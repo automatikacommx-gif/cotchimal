@@ -17,10 +17,10 @@ export const Login: React.FC<LoginProps> = ({
 }) => {
   const { signIn, signInWithGoogle, signUp } = useAuth();
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState(AUTHORIZED_ADMIN_EMAIL);
-  const [password, setPassword] = useState('EditorialAdmin2026*');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [fullName, setFullName] = useState('Luis Enrique Jiménez');
+  const [fullName, setFullName] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -34,8 +34,6 @@ export const Login: React.FC<LoginProps> = ({
       if (error) {
         const msg = error.message || '';
         if (msg.includes('provider is not enabled') || msg.includes('validation_failed')) {
-          setEmail(AUTHORIZED_ADMIN_EMAIL);
-          setPassword('EditorialAdmin2026*');
           setErrorMsg(
             'El proveedor de Google OAuth aún no está activado en tu panel de Supabase (Authentication > Providers > Google). Puedes ingresar con tus credenciales de acceso.'
           );
@@ -48,8 +46,6 @@ export const Login: React.FC<LoginProps> = ({
     } catch (err: any) {
       const msg = err?.message || '';
       if (msg.includes('provider is not enabled') || msg.includes('validation_failed')) {
-        setEmail(AUTHORIZED_ADMIN_EMAIL);
-        setPassword('EditorialAdmin2026*');
         setErrorMsg(
           'El proveedor de Google OAuth aún no está activado en tu panel de Supabase (Authentication > Providers > Google). Puedes ingresar con tus credenciales de acceso.'
         );

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { OnboardingFullConfig, ToastNotification } from '../../../types';
-import { settingsService } from '../../../services/settingsService';
+import { settingsService, ensureValidConfig } from '../../../services/settingsService';
 import { Step1CompanyInfo } from './Step1CompanyInfo';
 import { Step2Specialties, WorkTypeId } from './Step2Specialties';
 import { Step3Machines } from './Step3Machines';
@@ -19,20 +19,21 @@ interface CompanyWizardProps {
   navTrigger?: number;
 }
 
-const normalizeWizardConfig = (data: OnboardingFullConfig): OnboardingFullConfig => {
-  const workTypes: WorkTypeId[] = (data.company.work_types && data.company.work_types.length > 0)
-    ? (data.company.work_types.includes('general')
-        ? (data.company.work_types as WorkTypeId[])
-        : (['general', ...data.company.work_types] as WorkTypeId[]))
+const normalizeWizardConfig = (data?: OnboardingFullConfig | null): OnboardingFullConfig => {
+  const safeData = ensureValidConfig(data);
+  const workTypes: WorkTypeId[] = (safeData.company.work_types && safeData.company.work_types.length > 0)
+    ? (safeData.company.work_types.includes('general')
+        ? (safeData.company.work_types as WorkTypeId[])
+        : (['general', ...safeData.company.work_types] as WorkTypeId[]))
     : ['general'];
 
-  const hasAnyConfiguredGrammages = data.papers.some(
+  const hasAnyConfiguredGrammages = safeData.papers.some(
     (p) => p.grammages && p.grammages.length > 0
   );
-  const hasCustomPapers = data.papers.some((p) => p.category === 'personalizado');
-  let papers = data.papers;
-  if (!hasCustomPapers && !hasAnyConfiguredGrammages && data.papers.every((p) => p.selected)) {
-    papers = data.papers.map((p) => {
+  const hasCustomPapers = safeData.papers.some((p) => p.category === 'personalizado');
+  let papers = safeData.papers;
+  if (!hasCustomPapers && !hasAnyConfiguredGrammages && safeData.papers.every((p) => p.selected)) {
+    papers = safeData.papers.map((p) => {
       const isTopThree =
         p.code === 'BON' ||
         p.code === 'COU' ||
@@ -50,9 +51,9 @@ const normalizeWizardConfig = (data: OnboardingFullConfig): OnboardingFullConfig
   }
 
   return {
-    ...data,
+    ...safeData,
     company: {
-      ...data.company,
+      ...safeData.company,
       work_types: workTypes,
     },
     papers,
@@ -94,8 +95,15 @@ export const CompanyWizard: React.FC<CompanyWizardProps> = ({
         console.error('Error cargando configuración:', err);
       });
 
+    const unsubscribe = settingsService.subscribe((updated) => {
+      if (isCurrent) {
+        setConfig(normalizeWizardConfig(updated));
+      }
+    });
+
     return () => {
       isCurrent = false;
+      unsubscribe();
     };
   }, [navTrigger]);
 

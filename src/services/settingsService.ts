@@ -236,11 +236,12 @@ export const INITIAL_SHIPPING_ZONES: ShippingZone[] = [
 
 export const INITIAL_COMPANY_SETTINGS: CompanySettings = {
   contact_name: 'luis jimenez',
-  company_name: 'editorial jimenez',
+  company_name: 'Grupo Chimal Editores',
   city: 'Toluca',
   phone: '7226201052',
   email: '01luisenrique@gmail.com',
   rfc: '',
+  logo_url: '/logo-chimal.jpg',
   accent_color: '#10B981',
   work_types: ['general'],
   press_cut_percent: 5,
@@ -270,28 +271,70 @@ const saveCachedConfig = (cfg: OnboardingFullConfig) => {
   }
 };
 
-const cachedInitial = loadCachedConfig();
+export const ensureValidConfig = (cfg?: any): OnboardingFullConfig => {
+  if (!cfg || typeof cfg !== 'object') {
+    return {
+      company: { ...INITIAL_COMPANY_SETTINGS },
+      machines: [],
+      papers: [...INITIAL_PAPERS],
+      services: [...INITIAL_SERVICES],
+      shipping_zones: [...INITIAL_SHIPPING_ZONES],
+    };
+  }
 
-let inMemoryConfig: OnboardingFullConfig = cachedInitial || {
-  company: { ...INITIAL_COMPANY_SETTINGS },
-  machines: [], // Estado inicial vacío según requerimiento estricto
-  papers: [...INITIAL_PAPERS],
-  services: [...INITIAL_SERVICES],
-  shipping_zones: [...INITIAL_SHIPPING_ZONES],
+  return {
+    company: {
+      ...INITIAL_COMPANY_SETTINGS,
+      ...(cfg.company && typeof cfg.company === 'object' ? cfg.company : {}),
+    },
+    machines: Array.isArray(cfg.machines) ? cfg.machines : [],
+    papers: Array.isArray(cfg.papers) && cfg.papers.length > 0 ? cfg.papers : [...INITIAL_PAPERS],
+    services: Array.isArray(cfg.services) && cfg.services.length > 0 ? cfg.services : [...INITIAL_SERVICES],
+    shipping_zones: Array.isArray(cfg.shipping_zones) && cfg.shipping_zones.length > 0 ? cfg.shipping_zones : [...INITIAL_SHIPPING_ZONES],
+  };
 };
 
+type ConfigListener = (config: OnboardingFullConfig) => void;
+const configListeners: Set<ConfigListener> = new Set();
+
+const notifyListeners = (config: OnboardingFullConfig) => {
+  configListeners.forEach((listener) => {
+    try {
+      listener(config);
+    } catch (e) {
+      console.error('Error in config listener:', e);
+    }
+  });
+};
+
+const cachedInitial = loadCachedConfig();
+
+let inMemoryConfig: OnboardingFullConfig = ensureValidConfig(cachedInitial);
+
 let activeGetConfigPromise: Promise<OnboardingFullConfig> | null = null;
-let lastFetchTimestamp = 0;
+let lastFetchTimestamp = cachedInitial ? Date.now() : 0;
 const CACHE_TTL_MS = 60 * 1000; // 60 segundos de caché fresca en memoria
 
 export const settingsService = {
+  /**
+   * Suscribe un listener para recibir actualizaciones cuando se revalide con Supabase
+   */
+  subscribe(listener: ConfigListener): () => void {
+    configListeners.add(listener);
+    return () => {
+      configListeners.delete(listener);
+    };
+  },
+
   /**
    * Obtiene la configuración síncrona en memoria/localStorage de forma instantánea (0 ms)
    */
   getCachedConfig(): OnboardingFullConfig {
     const localSnapshot = loadCachedConfig();
     if (localSnapshot) {
-      inMemoryConfig = localSnapshot;
+      inMemoryConfig = ensureValidConfig(localSnapshot);
+    } else {
+      inMemoryConfig = ensureValidConfig(inMemoryConfig);
     }
     return inMemoryConfig;
   },
@@ -304,15 +347,24 @@ export const settingsService = {
   },
 
   /**
-   * Obtiene la configuración completa de la empresa y taller con carga en paralelo (Promise.all),
-   * caché por tiempo (TTL) y deduplicación de promesas concurrentes
+   * Retorna inmediatamente la configuración en memoria (0 ms, sin spinners ni bloqueos)
+   * y revalida en segundo plano con Supabase (Stale-While-Revalidate).
    */
   async getConfig(forceReload: boolean = false): Promise<OnboardingFullConfig> {
-    // Si la caché en memoria está fresca y no se solicita recarga forzada, retornar en 0 ms
-    if (!forceReload && lastFetchTimestamp > 0 && Date.now() - lastFetchTimestamp < CACHE_TTL_MS) {
-      return inMemoryConfig;
+    const current = this.getCachedConfig();
+
+    // Revalidación en segundo plano sin bloquear el renderizado inicial
+    if (isSupabaseConfigured() && (forceReload || Date.now() - lastFetchTimestamp > CACHE_TTL_MS)) {
+      this.revalidateInBackground();
     }
 
+    return current;
+  },
+
+  /**
+   * Revalida la configuración en segundo plano contra Supabase y notifica a los componentes
+   */
+  async revalidateInBackground(): Promise<OnboardingFullConfig> {
     if (activeGetConfigPromise) {
       return activeGetConfigPromise;
     }
@@ -461,6 +513,7 @@ export const settingsService = {
         }
         lastFetchTimestamp = Date.now();
         saveCachedConfig(inMemoryConfig);
+        notifyListeners(inMemoryConfig);
         return inMemoryConfig;
       } finally {
         activeGetConfigPromise = null;

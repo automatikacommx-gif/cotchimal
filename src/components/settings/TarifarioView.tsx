@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { OnboardingFullConfig, WorkshopService, ShippingZone } from '../../types';
-import { settingsService } from '../../services/settingsService';
+import { settingsService, ensureValidConfig } from '../../services/settingsService';
 import { 
   Calculator, 
   DollarSign, 
@@ -28,7 +28,9 @@ interface TarifarioViewProps {
 }
 
 export const TarifarioView: React.FC<TarifarioViewProps> = ({ onShowToast }) => {
-  const [config, setConfig] = useState<OnboardingFullConfig>(() => settingsService.getCachedConfig());
+  const [config, setConfig] = useState<OnboardingFullConfig>(() =>
+    ensureValidConfig(settingsService.getCachedConfig())
+  );
   const [activeTab, setActiveTab] = useState<TarifarioTab>('preprensa');
   const [isSaving, setIsSaving] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
@@ -48,22 +50,21 @@ export const TarifarioView: React.FC<TarifarioViewProps> = ({ onShowToast }) => 
     let isMounted = true;
     settingsService.getConfig().then((data) => {
       if (isMounted) {
-        setConfig(data);
+        setConfig(ensureValidConfig(data));
       }
     });
+
+    const unsubscribe = settingsService.subscribe((updated) => {
+      if (isMounted) {
+        setConfig(ensureValidConfig(updated));
+      }
+    });
+
     return () => {
       isMounted = false;
+      unsubscribe();
     };
   }, []);
-
-  if (!config) {
-    return (
-      <div className="w-full py-16 flex items-center justify-center text-slate-400">
-        <RefreshCw className="w-6 h-6 animate-spin mr-2 text-[#10B981]" />
-        <span className="text-sm font-semibold">Cargando tarifario maestro...</span>
-      </div>
-    );
-  }
 
   const handleSaveAll = async () => {
     setIsSaving(true);
