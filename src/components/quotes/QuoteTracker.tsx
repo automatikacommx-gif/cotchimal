@@ -1,32 +1,46 @@
 import React, { useState, useEffect } from 'react';
 import { Quote, QuoteStatus } from '../../types';
 import { quoteService } from '../../services/quoteService';
+import { useAuth } from '../../context/AuthContext';
+import { CatalogManager } from '../CatalogManager';
 import { 
   CheckSquare, 
   Search, 
   Plus, 
-  Filter, 
   Clock, 
   CheckCircle2, 
   Send, 
   XCircle, 
-  Building2, 
   FileText,
-  TrendingUp,
   Eye,
-  Calendar
+  Tag,
 } from 'lucide-react';
 
 interface QuoteTrackerProps {
   onSelectQuote: (quote: Quote) => void;
   onNewQuote: () => void;
+  onShowNotification?: (msg: string, type: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
-export const QuoteTracker: React.FC<QuoteTrackerProps> = ({ onSelectQuote, onNewQuote }) => {
+export const QuoteTracker: React.FC<QuoteTrackerProps> = ({
+  onSelectQuote,
+  onNewQuote,
+  onShowNotification,
+}) => {
+  const { profile } = useAuth();
+  const isAdmin = profile?.role === 'admin';
+  const [gestionTab, setGestionTab] = useState<'pipeline' | 'catalog'>('pipeline');
+
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<QuoteStatus | 'TODOS'>('TODOS');
   const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    if (!isAdmin && gestionTab === 'catalog') {
+      setGestionTab('pipeline');
+    }
+  }, [isAdmin, gestionTab]);
 
   const loadQuotes = async () => {
     setLoading(true);
@@ -59,9 +73,48 @@ export const QuoteTracker: React.FC<QuoteTrackerProps> = ({ onSelectQuote, onNew
     .filter((q) => q.status === 'enviada' || q.status === 'negociacion')
     .reduce((sum, q) => sum + Number(q.total || 0), 0);
 
+  const notify = (msg: string, type: 'success' | 'error' | 'info' | 'warning' = 'info') => {
+    if (onShowNotification) onShowNotification(msg, type);
+  };
+
   return (
-    <div className="flex flex-col w-full pb-16 gap-6">
-      {/* Header Area */}
+    <div className="flex flex-col w-full pb-16 gap-5">
+      {/* Selector de pestañas en Gestión (Tarifario v4 exclusivo para Admin) */}
+      {isAdmin && (
+        <div className="bg-white p-1.5 rounded-2xl border border-[#E4EAE5] shadow-xs inline-flex flex-wrap items-center gap-1.5 self-start">
+          <button
+            type="button"
+            onClick={() => setGestionTab('pipeline')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              gestionTab === 'pipeline'
+                ? 'bg-[#0F5132] text-white shadow-sm'
+                : 'text-slate-600 hover:bg-[#EFF5F0]'
+            }`}
+          >
+            <CheckSquare className="w-4 h-4" />
+            <span>Seguimiento y Pipeline</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setGestionTab('catalog')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              gestionTab === 'catalog'
+                ? 'bg-[#166534] text-white shadow-sm'
+                : 'text-slate-600 hover:bg-[#EFF5F0]'
+            }`}
+          >
+            <Tag className="w-4 h-4" />
+            <span>Tarifario v4 (Precios)</span>
+          </button>
+        </div>
+      )}
+
+      {isAdmin && gestionTab === 'catalog' ? (
+        <CatalogManager onShowNotification={notify} />
+      ) : (
+        <div className="flex flex-col w-full gap-6">
+          {/* Header Area */}
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#E4EAE5] flex flex-col gap-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -248,6 +301,8 @@ export const QuoteTracker: React.FC<QuoteTrackerProps> = ({ onSelectQuote, onNew
           </div>
         )}
       </div>
+        </div>
+      )}
     </div>
   );
 };

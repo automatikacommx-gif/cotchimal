@@ -317,6 +317,7 @@ export function AppContent() {
             <QuoteTracker
               onSelectQuote={(q) => setQuoteDetail(q)}
               onNewQuote={() => setActiveTab('cotizar')}
+              onShowNotification={showNotification}
             />
           )}
 
