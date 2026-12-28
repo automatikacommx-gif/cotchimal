@@ -28,7 +28,10 @@ import { catalogService } from '../../services/catalogService';
 import { quoteService } from '../../services/quoteService';
 import {
   calculateCommercialQuote,
+  filterCompatibleFinishCodes,
   getBillingUnitLabel,
+  getCompatibleFinishes,
+  getIncludedFinishesNote,
   PricingValidationError,
 } from '../../engine/commercialPricingEngine';
 
@@ -141,11 +144,6 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     return map;
   }, [products]);
 
-  const finishOptions = useMemo(
-    () => products.filter((p) => p.category === 'acabados' || p.code === 'ECO-009'),
-    [products]
-  );
-
   const filteredCatalog = useMemo(
     () =>
       categoryFilter === 'all'
@@ -187,7 +185,11 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     try {
       const engineLines: CommercialLineInput[] = lines.map((line) => {
         const product = productMap.get(line.productCode) || products[0];
+        const compatibleCodes = new Set(
+          getCompatibleFinishes(product, products).map((f) => f.code)
+        );
         const finishes = line.selectedFinishCodes
+          .filter((code) => compatibleCodes.has(code))
           .map((code) => productMap.get(code))
           .filter((p): p is CatalogProduct => Boolean(p))
           .map((f) => ({
@@ -451,7 +453,8 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
         {lines.map((line, idx) => {
           const prod = productMap.get(line.productCode) || products[0];
           const computed = calculation?.lines[idx];
-          const applicableFinishes = finishOptions.filter((f) => f.code !== prod.code);
+          const applicableFinishes = getCompatibleFinishes(prod, products);
+          const includedFinishesNote = getIncludedFinishesNote(prod);
 
           return (
             <div
@@ -473,7 +476,11 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                             productCode: next.code,
                             rollWidthM: next.nominal_width_m || next.metadata?.roll_width_m || 1.1,
                             overrideUnitPrice: next.base_price,
-                            selectedFinishCodes: [],
+                            selectedFinishCodes: filterCompatibleFinishCodes(
+                              line.selectedFinishCodes,
+                              next,
+                              products
+                            ),
                           });
                         }
                       }}
@@ -729,12 +736,18 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                 )}
               </div>
 
-              {/* Acabados adicionales (con prevención de doble cobro) */}
-              {(prod.billing_unit === 'm2' || prod.billing_unit === 'sheet') && (
+              {/* Acabados adicionales (filtrados por compatibilidad y sin doble cobro) */}
+              {(applicableFinishes.length > 0 || includedFinishesNote) && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
                   <span className="text-[10px] font-bold text-slate-400 uppercase mr-1">
                     Acabados:
                   </span>
+                  {includedFinishesNote && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-100">
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                      {includedFinishesNote}
+                    </span>
+                  )}
                   {applicableFinishes.map((fin) => {
                     const checked = line.selectedFinishCodes.includes(fin.code);
                     return (

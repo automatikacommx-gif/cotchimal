@@ -3,6 +3,9 @@ import test from 'node:test';
 import {
   calculateCommercialLine,
   calculateCommercialQuote,
+  filterCompatibleFinishCodes,
+  getCompatibleFinishes,
+  getIncludedFinishesNote,
   normalizeToMeters,
   PricingValidationError,
   roundHalfUp,
@@ -308,4 +311,98 @@ test('Catálogo v4 contiene las 24 partidas oficiales de Offset Tabla 3.9 (+30% 
     assert.equal(item.base_price, salePrice, `${code} base_price`);
     assert.equal(roundHalfUp(baseCost * 1.3, 2), salePrice, `${code} +30%`);
   }
+});
+
+test('Filtrado de acabados compatibles por categoría, sin duplicado ECO-009 y sin incluidos', () => {
+  const codesFor = (productCode: string) =>
+    getCompatibleFinishes(byCode(productCode), CATALOG_V4_SEED).map((f) => f.code);
+
+  // ECO-009 sigue existiendo como producto independiente en el catálogo
+  assert.equal(byCode('ECO-009').category, 'ecosolvente');
+  assert.equal(byCode('ECO-009').base_price, 70);
+
+  // Gran Formato por m² (Ecosolvente, UV, Electrostático): solo ACA-006 y ACA-007 (sin ECO-009)
+  assert.deepEqual(codesFor('ECO-003'), ['ACA-006', 'ACA-007']);
+  assert.deepEqual(codesFor('UV-002'), ['ACA-006', 'ACA-007']);
+  assert.deepEqual(codesFor('ELEC-001'), ['ACA-006', 'ACA-007']);
+  assert.equal(codesFor('ECO-003').includes('ECO-009'), false);
+
+  // Ningún producto del catálogo debe listar ECO-009 como acabado seleccionable
+  for (const prod of CATALOG_V4_SEED) {
+    assert.equal(
+      getCompatibleFinishes(prod, CATALOG_V4_SEED).some((f) => f.code === 'ECO-009'),
+      false,
+      `${prod.code} no debe mostrar ECO-009 como acabado`
+    );
+  }
+
+  // Digital Láser Carta (DIG-001..DIG-006): solo ACA-001
+  for (const code of ['DIG-001', 'DIG-002', 'DIG-003', 'DIG-004', 'DIG-005', 'DIG-006']) {
+    assert.deepEqual(codesFor(code), ['ACA-001'], `${code} solo debe permitir ACA-001`);
+  }
+
+  // Digital Láser 12×18 (DIG-007..DIG-010): ACA-002..ACA-005
+  for (const code of ['DIG-007', 'DIG-008', 'DIG-009', 'DIG-010']) {
+    assert.deepEqual(
+      codesFor(code),
+      ['ACA-002', 'ACA-003', 'ACA-004', 'ACA-005'],
+      `${code} solo debe permitir acabados 12x18/29x38`
+    );
+  }
+
+  // Productos sin acabados compatibles
+  for (const code of [
+    'DTF-001',
+    'DTF-002',
+    'TPU-001',
+    'OFF-001',
+    'OFF-014',
+    'ECO-010',
+    'ECO-009',
+    'IMAN-001',
+    'RIG-001',
+    'RIG-007',
+    'RIG-008',
+    'RIG-009',
+    'ACA-006',
+  ]) {
+    assert.deepEqual(codesFor(code), [], `${code} no debe mostrar acabados`);
+  }
+
+  // Productos combinados con laminado incluido: ocultar ACA-006, mantener ACA-007
+  for (const code of ['ECO-012', 'UV-006']) {
+    assert.deepEqual(codesFor(code), ['ACA-007'], `${code} debe ocultar laminado`);
+    assert.equal(getIncludedFinishesNote(byCode(code)), 'Incluye laminado');
+  }
+
+  // Productos combinados con laminado y corte incluidos: ocultar ambos y mostrar etiqueta
+  for (const code of ['ECO-013', 'UV-007', 'UV-008']) {
+    assert.deepEqual(codesFor(code), [], `${code} debe ocultar laminado y corte`);
+    assert.equal(
+      getIncludedFinishesNote(byCode(code)),
+      'Incluye laminado y corte a registro'
+    );
+  }
+
+  // Limpieza automática al cambiar de producto
+  assert.deepEqual(
+    filterCompatibleFinishCodes(['ACA-006', 'ACA-007'], byCode('ECO-012'), CATALOG_V4_SEED),
+    ['ACA-007']
+  );
+  assert.deepEqual(
+    filterCompatibleFinishCodes(['ACA-006', 'ACA-007'], byCode('ECO-013'), CATALOG_V4_SEED),
+    []
+  );
+  assert.deepEqual(
+    filterCompatibleFinishCodes(['ACA-006', 'ACA-007'], byCode('DIG-009'), CATALOG_V4_SEED),
+    []
+  );
+  assert.deepEqual(
+    filterCompatibleFinishCodes(['ACA-001'], byCode('DIG-009'), CATALOG_V4_SEED),
+    []
+  );
+  assert.deepEqual(
+    filterCompatibleFinishCodes(['ACA-003', 'ACA-004'], byCode('DIG-008'), CATALOG_V4_SEED),
+    ['ACA-003', 'ACA-004']
+  );
 });

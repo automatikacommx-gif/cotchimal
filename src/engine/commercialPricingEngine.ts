@@ -1,5 +1,6 @@
 import {
   BillingUnit,
+  CatalogProduct,
   CommercialLineInput,
   CommercialLineResult,
   CommercialLineSnapshot,
@@ -102,6 +103,127 @@ function inferFinishTag(finish: LineFinishInput): string {
     return 'vinil';
   }
   return '';
+}
+
+export const GRAND_FORMAT_FINISH_CODES = ['ACA-006', 'ACA-007'] as const;
+export const DIGITAL_CARTA_FINISH_CODES = ['ACA-001'] as const;
+export const DIGITAL_12X18_FINISH_CODES = ['ACA-002', 'ACA-003', 'ACA-004', 'ACA-005'] as const;
+
+/**
+ * Devuelve los códigos de acabado compatibles según categoría/formato del producto,
+ * antes de descontar los que ya vienen incluidos en el producto.
+ */
+function getAllowedFinishCodes(product: CatalogProduct): string[] {
+  if (!product || !product.code) return [];
+  const code = product.code.toUpperCase();
+  const category = product.category;
+
+  // Los acabados independientes y ECO-009 (laminado solo) no aceptan acabados adicionales
+  if (category === 'acabados' || code === 'ECO-009') {
+    return [];
+  }
+
+  // Digital Láser: separar Carta (DIG-001..006) vs 12×18 (DIG-007..010)
+  if (category === 'digital_laser') {
+    const format = (product.metadata?.format_label || '').toLowerCase();
+    const name = (product.name || '').toLowerCase();
+    if (
+      format === 'carta' ||
+      /^DIG-00[1-6]$/.test(code) ||
+      (name.includes('carta') && !name.includes('12x18'))
+    ) {
+      return [...DIGITAL_CARTA_FINISH_CODES];
+    }
+    if (
+      format.includes('12x18') ||
+      /^DIG-0(?:0[7-9]|10)$/.test(code) ||
+      name.includes('12x18')
+    ) {
+      return [...DIGITAL_12X18_FINISH_CODES];
+    }
+    return [];
+  }
+
+  // Gran Formato por m² (Ecosolvente, UV, Electrostático)
+  if (
+    product.billing_unit === 'm2' &&
+    (category === 'ecosolvente' || category === 'uv' || code === 'ELEC-001')
+  ) {
+    return [...GRAND_FORMAT_FINISH_CODES];
+  }
+
+  // DTF, TPU, Offset por millar, Vinil de recorte (ECO-010), Imantado y Rígidos sin acabados compatibles
+  return [];
+}
+
+/**
+ * Devuelve únicamente los acabados compatibles y seleccionables para un producto:
+ * - Solo toma productos de categoría 'acabados' (excluye el duplicado ECO-009).
+ * - Filtra por tipo/categoría/formato del producto.
+ * - Oculta los acabados ya incluidos en `product.metadata.includes`.
+ */
+export function getCompatibleFinishes(
+  product: CatalogProduct,
+  allProducts: CatalogProduct[]
+): CatalogProduct[] {
+  const allowedCodes = new Set(getAllowedFinishCodes(product));
+  if (allowedCodes.size === 0) return [];
+
+  const includedTags = new Set(
+    (product.metadata?.includes || []).map((t) => t.trim().toLowerCase())
+  );
+
+  return allProducts.filter((candidate) => {
+    if (candidate.category !== 'acabados') return false;
+    if (candidate.code === product.code) return false;
+    if (!allowedCodes.has(candidate.code.toUpperCase())) return false;
+
+    const tag = inferFinishTag({
+      code: candidate.code,
+      name: candidate.name,
+      unit_price: candidate.base_price,
+      tag: candidate.metadata?.finish_tag,
+    });
+    if (tag && includedTags.has(tag)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Filtra una lista de códigos de acabado dejando solo los compatibles con `product`.
+ */
+export function filterCompatibleFinishCodes(
+  selectedCodes: string[],
+  product: CatalogProduct,
+  allProducts: CatalogProduct[]
+): string[] {
+  if (selectedCodes.length === 0) return [];
+  const compatible = new Set(getCompatibleFinishes(product, allProducts).map((f) => f.code));
+  return selectedCodes.filter((code) => compatible.has(code));
+}
+
+/**
+ * Etiqueta informativa breve para productos gran formato que ya incluyen acabados combinados.
+ */
+export function getIncludedFinishesNote(product: CatalogProduct): string | null {
+  if (!product || product.billing_unit !== 'm2') return null;
+  const includes = new Set(
+    (product.metadata?.includes || []).map((t) => t.trim().toLowerCase())
+  );
+  if (includes.size === 0) return null;
+
+  const hasLaminado = includes.has('laminado');
+  const hasCorte = includes.has('corte');
+
+  if (hasLaminado && hasCorte) {
+    return 'Incluye laminado y corte a registro';
+  }
+  if (hasLaminado) {
+    return 'Incluye laminado';
+  }
+  return null;
 }
 
 function validateDiscount(discountPercent: number | undefined, label: string): number {
