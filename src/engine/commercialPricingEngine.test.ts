@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  calculateCommercialLine,
+  calculateCommercialQuote,
+  normalizeToMeters,
+  PricingValidationError,
+  roundHalfUp,
+} from './commercialPricingEngine';
+import { CATALOG_V4_SEED } from '../data/catalogV4Seed';
+import { CatalogProduct } from '../types/catalog';
+
+const byCode = (code: string): CatalogProduct => {
+  const found = CATALOG_V4_SEED.find((p) => p.code === code);
+  if (!found) throw new Error(`Producto no encontrado en seed v4: ${code}`);
+  return found;
+};
+
+test('1. Dodge Industrial (Muros): 20 m² + 50 m² = 70 m² Vinil ECO ($160) + Laminado ($70)', () => {
+  const result = calculateCommercialQuote({
+    tax_mode: 'IVA_AGREGADO',
+    tax_rate: 0.16,
+    lines: [
+      {
+        product: byCode('ECO-003'),
+        quantity: 1,
+        direct_area_m2: 20,
+        finishes: [{ code: 'ACA-006', name: 'Laminado vinil', unit_price: 70, tag: 'laminado' }],
+      },
+      {
+        product: byCode('ECO-003'),
+        quantity: 1,
+        direct_area_m2: 50,
+        finishes: [{ code: 'ACA-006', name: 'Laminado vinil', unit_price: 70, tag: 'laminado' }],
+      },
+    ],
+  });
+
+  assert.equal(result.subtotal, 16100.0);
+  assert.equal(result.tax_amount, 2576.0);
+  assert.equal(result.total, 18676.0);
+});
+
+test('2. GCE-100926-01: 1.50 × 2.00 m (3 m²) ECO-013 ($380) y prevención de doble cobro', () => {
+  const result = calculateCommercialQuote({
+    tax_mode: 'IVA_AGREGADO',
+    tax_rate: 0.16,
+    lines: [
+      {
+        product: byCode('ECO-013'),
+        quantity: 1,
+        width: 1.5,
+        height: 2.0,
+        dimension_unit: 'm',
+        // Intentar agregar laminado y corte: ECO-013 ya los incluye -> deben omitirse
+        finishes: [
+          { code: 'ACA-006', name: 'Laminado vinil', unit_price: 70, tag: 'laminado' },
+          { code: 'ACA-007', name: 'Corte a registro gran formato', unit_price: 150, tag: 'corte' },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(result.lines[0].quantity, 3);
+  assert.equal(result.lines[0].finishes_applied.length, 0);
+  assert.equal(result.lines[0].finishes_skipped.length, 2);
+  assert.equal(result.subtotal, 1140.0);
+  assert.equal(result.tax_amount, 182.4);
+  assert.equal(result.total, 1322.4);
+});
+
+test('3. Jorge Parra (Ancho completo): 8 lonas 1.90 × 0.80 m con ROLL_CONSUMPTION ancho 1.10 m a $70/m²', () => {
+  const result = calculateCommercialQuote({
+    lines: [
+      {
+        product: byCode('ECO-001'),
+        quantity: 8,
+        width: 1.9,
+        height: 0.8,
+        dimension_unit: 'm',
+        pricing_method: 'ROLL_CONSUMPTION',
+        roll_width_m: 1.1,
+      },
+    ],
+  });
+
+  assert.equal(result.lines[0].quantity, 16.72);
+  assert.equal(result.subtotal, 1170.4);
+});
+
+test('4. Yandira Ortega (Multi-producto con precio negociado y snapshot)', () => {
+  const portabanner: CatalogProduct = {
+    code: 'MAN-PB',
+    category: 'dtf_tpu_especiales',
+    name: 'Portabanner',
+    billing_unit: 'piece',
+    base_price: 80,
+    status: 'TARIFARIO',
+  };
+  const vinilPodium: CatalogProduct = {
+    code: 'MAN-POD',
+    category: 'ecosolvente',
+    name: 'Vinil pódium',
+    billing_unit: 'piece',
+    base_price: 268.8,
+    status: 'TARIFARIO',
+  };
+  const etiquetas: CatalogProduct = {
+    code: 'MAN-ETQ',
+    category: 'digital_laser',
+    name: 'Etiquetas (lote)',
+    billing_unit: 'lot',
+    base_price: 615.6,
+    status: 'TARIFARIO',
+  };
+
+  const result = calculateCommercialQuote({
+    tax_mode: 'IVA_AGREGADO',
+    tax_rate: 0.16,
+    lines: [
+      {
+        product: byCode('ECO-001'),
+        quantity: 1,
+        direct_area_m2: 507.8,
+        override_unit_price: 65,
+        price_source: 'NEGOCIADO',
+      },
+      {
+        product: portabanner,
+        quantity: 10,
+      },
+      {
+        product: vinilPodium,
+        quantity: 3,
+      },
+      {
+        product: etiquetas,
+        quantity: 1,
+      },
+    ],
+  });
+
+  assert.equal(result.lines[0].price_source, 'NEGOCIADO');
+  assert.equal(result.lines[0].snapshot.catalog_base_price, 70);
+  assert.equal(result.lines[0].snapshot.applied_unit_price, 65);
+  assert.equal(result.lines[0].subtotal, 33007.0);
+  assert.equal(result.lines[1].subtotal, 800.0);
+  assert.equal(result.lines[2].subtotal, 806.4);
+  assert.equal(result.lines[3].subtotal, 615.6);
+  assert.equal(result.subtotal, 35229.0);
+  assert.equal(result.tax_amount, 5636.64);
+  assert.equal(result.total, 40865.64);
+});
+
+test('5. Digital 12x18: 5 hojas adhesivo couché ($10) + laminado ($9) + corte ($35)', () => {
+  const result = calculateCommercialQuote({
+    tax_mode: 'IVA_AGREGADO',
+    tax_rate: 0.16,
+    lines: [
+      {
+        product: byCode('DIG-009'),
+        quantity: 5,
+        finishes: [
+          { code: 'ACA-003', name: 'Laminado 12x18', unit_price: 9, tag: 'laminado' },
+          { code: 'ACA-004', name: 'Corte a registro 12x18', unit_price: 35, tag: 'corte' },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(result.subtotal, 270.0);
+  assert.equal(result.tax_amount, 43.2);
+  assert.equal(result.total, 313.2);
+});
+
+test('6. Offset: 1,000 volantes 1/2 carta 4x1 (base $300 + 30% = $390)', () => {
+  const product = byCode('OFF-014');
+  assert.equal(product.metadata?.base_cost, 300);
+  assert.equal(product.base_price, 390);
+  assert.equal(product.status, 'TARIFARIO');
+
+  const result = calculateCommercialQuote({
+    tax_mode: 'IVA_AGREGADO',
+    tax_rate: 0.16,
+    lines: [
+      {
+        product,
+        quantity: 1, // 1 millar = 1,000 volantes
+      },
+    ],
+  });
+
+  assert.equal(result.subtotal, 390.0);
+  assert.equal(result.tax_amount, 62.4);
+  assert.equal(result.total, 452.4);
+});
+
+test('7. Validaciones: unidades, cantidad 0, medidas negativas, descuento > 100% e IVA incluido', () => {
+  // Normalización cm -> m
+  assert.equal(normalizeToMeters(150, 'cm'), 1.5);
+  assert.equal(normalizeToMeters(1500, 'mm'), 1.5);
+  assert.equal(roundHalfUp(1.005, 2), 1.01);
+
+  // Cantidad 0 rechazada
+  assert.throws(
+    () =>
+      calculateCommercialLine({
+        product: byCode('DIG-001'),
+        quantity: 0,
+      }),
+    PricingValidationError
+  );
+
+  // Medida negativa rechazada
+  assert.throws(
+    () => normalizeToMeters(-10, 'cm'),
+    PricingValidationError
+  );
+
+  // Descuento > 100% rechazado
+  assert.throws(
+    () =>
+      calculateCommercialQuote({
+        global_discount_percent: 105,
+        lines: [{ product: byCode('DIG-001'), quantity: 5 }],
+      }),
+    PricingValidationError
+  );
+
+  // IVA incluido no duplica impuesto
+  const ivaIncl = calculateCommercialQuote({
+    tax_mode: 'IVA_INCLUIDO',
+    tax_rate: 0.16,
+    lines: [
+      {
+        product: {
+          code: 'TEST-IVA',
+          category: 'ecosolvente',
+          name: 'Servicio IVA incluido',
+          billing_unit: 'lot',
+          base_price: 1160,
+          status: 'TARIFARIO',
+        },
+        quantity: 1,
+      },
+    ],
+  });
+  assert.equal(ivaIncl.total, 1160.0);
+  assert.equal(ivaIncl.subtotal, 1000.0);
+  assert.equal(ivaIncl.tax_amount, 160.0);
+
+  // ML con CEIL_METER vs FRACTIONAL
+  const mlFrac = calculateCommercialLine({
+    product: byCode('DTF-001'),
+    quantity: 1,
+    linear_length: 1.4,
+    linear_mode: 'FRACTIONAL',
+  });
+  const mlCeil = calculateCommercialLine({
+    product: byCode('DTF-001'),
+    quantity: 1,
+    linear_length: 1.4,
+    linear_mode: 'CEIL_METER',
+  });
+  assert.equal(mlFrac.subtotal, 350.0);
+  assert.equal(mlCeil.subtotal, 500.0);
+});
+
+test('Catálogo v4 contiene las 24 partidas oficiales de Offset Tabla 3.9 (+30% exacto, TARIFARIO)', () => {
+  const expectedTabla39: Array<[string, number, number]> = [
+    ['OFF-001', 130, 169],
+    ['OFF-002', 260, 338],
+    ['OFF-003', 390, 507],
+    ['OFF-004', 260, 338],
+    ['OFF-005', 580, 754],
+    ['OFF-006', 260, 338],
+    ['OFF-007', 200, 260],
+    ['OFF-008', 400, 520],
+    ['OFF-009', 350, 455],
+    ['OFF-010', 950, 1235],
+    ['OFF-011', 600, 780],
+    ['OFF-012', 430, 559],
+    ['OFF-013', 200, 260],
+    ['OFF-014', 300, 390],
+    ['OFF-015', 600, 780],
+    ['OFF-016', 945, 1228.5],
+    ['OFF-017', 1200, 1560],
+    ['OFF-018', 400, 520],
+    ['OFF-019', 600, 780],
+    ['OFF-020', 900, 1170],
+    ['OFF-021', 1800, 2340],
+    ['OFF-022', 2600, 3380],
+    ['OFF-023', 4900, 6370],
+    ['OFF-024', 5850, 7605],
+  ];
+
+  const offsetItems = CATALOG_V4_SEED.filter((p) => p.category === 'offset');
+  assert.equal(offsetItems.length, 24);
+  const uniqueCodes = new Set(CATALOG_V4_SEED.map((p) => p.code));
+  assert.equal(uniqueCodes.size, CATALOG_V4_SEED.length);
+
+  for (const [code, baseCost, salePrice] of expectedTabla39) {
+    const item = byCode(code);
+    assert.equal(item.status, 'TARIFARIO', `${code} debe tener status TARIFARIO`);
+    assert.equal(item.metadata?.needs_verification, undefined, `${code} no debe tener needs_verification`);
+    assert.equal(item.metadata?.base_cost, baseCost, `${code} base_cost`);
+    assert.equal(item.metadata?.sale_price, salePrice, `${code} sale_price`);
+    assert.equal(item.base_price, salePrice, `${code} base_price`);
+    assert.equal(roundHalfUp(baseCost * 1.3, 2), salePrice, `${code} +30%`);
+  }
+});

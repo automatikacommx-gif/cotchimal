@@ -3,17 +3,30 @@ import { User, Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { UserProfile, UserRole } from '../types';
 
-export const AUTHORIZED_ADMIN_EMAIL = '01luisenrique@gmail.com';
+export const AUTHORIZED_ADMIN_EMAIL = 'automatika.com.mx@gmail.com';
+export const AUTHORIZED_ADMIN_EMAILS = [
+  'automatika.com.mx@gmail.com',
+  '01luisenrique@gmail.com',
+];
+
+export const isAuthorizedAdminEmail = (email?: string | null): boolean => {
+  if (!email) return false;
+  return AUTHORIZED_ADMIN_EMAILS.includes(email.trim().toLowerCase());
+};
 
 /**
- * Determina el rol asignado según la regla estricta de negocio:
- * Exclusivamente '01luisenrique@gmail.com' tiene privilegios de Administrador.
- * Cualquier otro correo registrado o autenticado tiene rol de 'vendedor'.
+ * Determina el rol asignado según la regla de negocio:
+ * - Correos en AUTHORIZED_ADMIN_EMAILS siempre reciben 'admin'.
+ * - Si en base de datos ya existe un rol 'admin', se respeta.
+ * - Cualquier otro correo nuevo recibe 'vendedor'.
  */
-export const getAssignedRoleForEmail = (email?: string | null): UserRole => {
-  if (!email) return 'vendedor';
-  const normalized = email.trim().toLowerCase();
-  return normalized === AUTHORIZED_ADMIN_EMAIL.toLowerCase() ? 'admin' : 'vendedor';
+export const getAssignedRoleForEmail = (
+  email?: string | null,
+  existingDbRole?: string | null
+): UserRole => {
+  if (isAuthorizedAdminEmail(email)) return 'admin';
+  if (existingDbRole === 'admin' || existingDbRole === 'dueño') return 'admin';
+  return 'vendedor';
 };
 
 interface AuthContextType {
@@ -90,43 +103,105 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [isConfigured]);
 
   /**
-   * Sincroniza y hace cumplir la política de roles en PostgreSQL:
-   * - Si el email es 01luisenrique@gmail.com -> 'admin'
-   * - Cualquier otro email -> 'vendedor'
+   * Resuelve la columna clave en `public.profiles` (`user_id` o `id`) para evitar HTTP 400
+   * cuando el esquema remoto de Supabase usa `id` como PK vinculada a auth.users(id).
    */
-  const syncUserProfile = async (userId: string, email: string, fullNameFromMeta?: string) => {
-    const enforcedRole = getAssignedRoleForEmail(email);
-    const displayName = fullNameFromMeta || email.split('@')[0];
+  const fetchProfileRow = async (
+    userId: string
+  ): Promise<{ row: any | null; keyColumn: 'user_id' | 'id'; error: any | null }> => {
+    const primary = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
 
-    try {
-      const { data, error } = await supabase
+    if (!primary.error) {
+      return { row: primary.data, keyColumn: 'user_id', error: null };
+    }
+
+    const msg = String(primary.error.message || '').toLowerCase();
+    const code = String(primary.error.code || '');
+    const isMissingColumn =
+      code === '42703' ||
+      code === 'PGRST204' ||
+      msg.includes('user_id') ||
+      primary.status === 400;
+
+    if (isMissingColumn) {
+      const fallback = await supabase
         .from('profiles')
         .select('*')
-        .eq('user_id', userId)
+        .eq('id', userId)
         .maybeSingle();
 
+      return { row: fallback.data, keyColumn: 'id', error: fallback.error };
+    }
+
+    return { row: null, keyColumn: 'user_id', error: primary.error };
+  };
+
+  /**
+   * Sincroniza y respeta el rol del usuario en PostgreSQL:
+   * - Correos autorizados (automatika.com.mx@gmail.com, 01luisenrique@gmail.com) -> 'admin'
+   * - Respeta rol 'admin' ya guardado en BD
+   * - Cualquier otro usuario nuevo -> 'vendedor'
+   */
+  const syncUserProfile = async (userId: string, email: string, fullNameFromMeta?: string) => {
+    const displayName = fullNameFromMeta || email.split('@')[0];
+    const baseRole = getAssignedRoleForEmail(email);
+
+    try {
+      const { row: data, keyColumn, error } = await fetchProfileRow(userId);
+
+      if (error) {
+        console.warn('Advertencia consultando perfil en Supabase:', error.message);
+        setProfile({
+          id: userId,
+          user_id: userId,
+          email,
+          full_name: displayName,
+          role: baseRole,
+          created_at: new Date().toISOString(),
+        });
+        return;
+      }
+
       if (data) {
-        // Verificar si el rol almacenado cumple la regla estricta
-        if (data.role !== enforcedRole) {
+        const resolvedRole = getAssignedRoleForEmail(email, data.role);
+        const normalizedProfile: UserProfile = {
+          id: data.id || userId,
+          user_id: data.user_id || data.id || userId,
+          email: data.email || email,
+          full_name: data.full_name || displayName,
+          role: resolvedRole,
+          avatar_url: data.avatar_url || '',
+          created_at: data.created_at || new Date().toISOString(),
+        };
+
+        if (data.role !== resolvedRole && isAuthorizedAdminEmail(email)) {
           await supabase
             .from('profiles')
-            .update({ role: enforcedRole })
-            .eq('user_id', userId);
-          data.role = enforcedRole;
+            .update({ role: resolvedRole })
+            .eq(keyColumn, userId);
         }
-        setProfile(data as UserProfile);
+        setProfile(normalizedProfile);
       } else {
-        // Insertar perfil con el rol estricto
+        // Insertar perfil adaptándose a la columna clave existente en el esquema
         const newProfileData: UserProfile = {
           id: userId,
           user_id: userId,
           email,
           full_name: displayName,
-          role: enforcedRole,
+          role: baseRole,
           created_at: new Date().toISOString(),
         };
 
-        const { error: insertError } = await supabase.from('profiles').upsert(newProfileData);
+        const payload: Record<string, any> =
+          keyColumn === 'id'
+            ? { id: userId, email, full_name: displayName, role: baseRole }
+            : { id: userId, user_id: userId, email, full_name: displayName, role: baseRole };
+
+        const { error: insertError } = await supabase.from('profiles').upsert(payload);
         if (insertError) {
           console.warn('Advertencia al insertar perfil en Supabase:', insertError.message);
         }
@@ -134,13 +209,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (err) {
       console.error('Error sincronizando perfil:', err);
-      // Fallback en memoria si la tabla de perfiles aún no está migrada
+      // Fallback en memoria conservando privilegio admin si corresponde
       setProfile({
         id: userId,
         user_id: userId,
         email,
         full_name: displayName,
-        role: enforcedRole,
+        role: baseRole,
         created_at: new Date().toISOString(),
       });
     }
@@ -236,12 +311,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (data.user) {
         try {
-          await supabase.from('profiles').upsert({
-            user_id: data.user.id,
-            email,
-            full_name: fullName,
-            role: enforcedRole,
-          });
+          const { keyColumn } = await fetchProfileRow(data.user.id);
+          const payload: Record<string, any> =
+            keyColumn === 'id'
+              ? { id: data.user.id, email, full_name: fullName, role: enforcedRole }
+              : { user_id: data.user.id, email, full_name: fullName, role: enforcedRole };
+          await supabase.from('profiles').upsert(payload);
         } catch (e) {
           console.warn('El perfil será insertado por el trigger SQL:', e);
         }
@@ -271,14 +346,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   /**
    * Actualización de rol protegida:
-   * Prohíbe explícitamente ascender a 'admin' a cualquier usuario distinto de 01luisenrique@gmail.com
+   * Restringe el ascenso a 'admin' a los correos autorizados.
    */
   const updateRole = async (newRole: UserRole) => {
     if (!profile) return;
 
-    if (newRole === 'admin' && profile.email.toLowerCase().trim() !== AUTHORIZED_ADMIN_EMAIL.toLowerCase()) {
+    if (newRole === 'admin' && !isAuthorizedAdminEmail(profile.email)) {
       throw new Error(
-        `Acceso denegado: El rol Administrador está restringido exclusivamente a ${AUTHORIZED_ADMIN_EMAIL}. Tu cuenta permanece como Vendedor.`
+        `Acceso denegado: El rol Administrador está restringido a ${AUTHORIZED_ADMIN_EMAILS.join(', ')}. Tu cuenta permanece como Vendedor.`
       );
     }
 
@@ -286,10 +361,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (isConfigured && user) {
       try {
+        const { keyColumn } = await fetchProfileRow(user.id);
         await supabase
           .from('profiles')
           .update({ role: newRole })
-          .eq('user_id', user.id);
+          .eq(keyColumn, user.id);
       } catch (err) {
         console.error('Error actualizando rol en Supabase:', err);
       }

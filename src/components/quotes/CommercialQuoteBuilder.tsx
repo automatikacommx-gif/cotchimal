@@ -1,0 +1,905 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Building2,
+  Calendar,
+  CheckCircle2,
+  Plus,
+  Save,
+  ShieldAlert,
+  Sparkles,
+  Tag,
+  Trash2,
+} from 'lucide-react';
+import { Client, Quote, QuoteItem } from '../../types';
+import {
+  CatalogCategory,
+  CatalogProduct,
+  CommercialLineInput,
+  LengthUnit,
+  LinearPricingMode,
+  M2PricingMethod,
+  PriceList,
+  PriceSource,
+  TaxMode,
+} from '../../types/catalog';
+import { CATEGORY_LABELS, CATALOG_V4_SEED, PRICE_LIST_V4 } from '../../data/catalogV4Seed';
+import { catalogService } from '../../services/catalogService';
+import { quoteService } from '../../services/quoteService';
+import {
+  calculateCommercialQuote,
+  getBillingUnitLabel,
+  PricingValidationError,
+} from '../../engine/commercialPricingEngine';
+
+interface DraftLine {
+  uid: string;
+  productCode: string;
+  quantity: number;
+  useDirectArea: boolean;
+  directAreaM2: number;
+  width: number;
+  height: number;
+  dimensionUnit: LengthUnit;
+  pricingMethod: M2PricingMethod;
+  rollWidthM: number;
+  linearLength: number;
+  linearMode: LinearPricingMode;
+  selectedFinishCodes: string[];
+  useOverridePrice: boolean;
+  overrideUnitPrice: number;
+  priceSource: PriceSource;
+  discountPercent: number;
+  notes: string;
+}
+
+interface CommercialQuoteBuilderProps {
+  clients: Client[];
+  initialClient?: Client | null;
+  onQuoteCreated: (quote: Quote) => void;
+  onCancel: () => void;
+  onShowNotification: (msg: string, type: 'success' | 'error' | 'info') => void;
+  onConfigureClients?: () => void;
+}
+
+const makeDefaultLine = (product: CatalogProduct): DraftLine => ({
+  uid: `line-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+  productCode: product.code,
+  quantity: 1,
+  useDirectArea: false,
+  directAreaM2: 1,
+  width: 1,
+  height: 1,
+  dimensionUnit: 'm',
+  pricingMethod: 'NET_AREA',
+  rollWidthM: product.nominal_width_m || product.metadata?.roll_width_m || 1.1,
+  linearLength: 1,
+  linearMode: 'FRACTIONAL',
+  selectedFinishCodes: [],
+  useOverridePrice: false,
+  overrideUnitPrice: product.base_price,
+  priceSource: 'NEGOCIADO',
+  discountPercent: 0,
+  notes: '',
+});
+
+export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
+  clients,
+  initialClient,
+  onQuoteCreated,
+  onCancel,
+  onShowNotification,
+  onConfigureClients,
+}) => {
+  const [priceList, setPriceList] = useState<PriceList>(PRICE_LIST_V4);
+  const [products, setProducts] = useState<CatalogProduct[]>(CATALOG_V4_SEED);
+  const [catalogSource, setCatalogSource] = useState<'supabase' | 'seed'>('seed');
+
+  const [selectedClientId, setSelectedClientId] = useState<string>(
+    initialClient?.id || clients[0]?.id || ''
+  );
+  const [projectTitle, setProjectTitle] = useState('');
+  const [validUntil, setValidUntil] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 15);
+    return d.toISOString().split('T')[0];
+  });
+  const [observations, setObservations] = useState('');
+  const [globalDiscountPercent, setGlobalDiscountPercent] = useState<number>(0);
+  const [taxMode, setTaxMode] = useState<TaxMode>('IVA_AGREGADO');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [categoryFilter, setCategoryFilter] = useState<CatalogCategory | 'all'>('all');
+  const [newProductCode, setNewProductCode] = useState<string>('ECO-003');
+  const [lines, setLines] = useState<DraftLine[]>(() => {
+    const starter = CATALOG_V4_SEED.find((p) => p.code === 'ECO-003') || CATALOG_V4_SEED[0];
+    return [makeDefaultLine(starter)];
+  });
+
+  useEffect(() => {
+    let active = true;
+    catalogService.getActiveCatalog().then((res) => {
+      if (!active) return;
+      setPriceList(res.priceList);
+      setProducts(res.products);
+      setCatalogSource(res.source);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedClientId && clients.length > 0) {
+      setSelectedClientId(initialClient?.id || clients[0].id);
+    }
+  }, [clients, initialClient, selectedClientId]);
+
+  const productMap = useMemo(() => {
+    const map = new Map<string, CatalogProduct>();
+    for (const p of products) map.set(p.code, p);
+    return map;
+  }, [products]);
+
+  const finishOptions = useMemo(
+    () => products.filter((p) => p.category === 'acabados' || p.code === 'ECO-009'),
+    [products]
+  );
+
+  const filteredCatalog = useMemo(
+    () =>
+      categoryFilter === 'all'
+        ? products
+        : products.filter((p) => p.category === categoryFilter),
+    [products, categoryFilter]
+  );
+
+  const updateLine = (uid: string, patch: Partial<DraftLine>) => {
+    setLines((prev) => prev.map((l) => (l.uid === uid ? { ...l, ...patch } : l)));
+  };
+
+  const toggleFinish = (uid: string, finishCode: string) => {
+    setLines((prev) =>
+      prev.map((l) => {
+        if (l.uid !== uid) return l;
+        const exists = l.selectedFinishCodes.includes(finishCode);
+        return {
+          ...l,
+          selectedFinishCodes: exists
+            ? l.selectedFinishCodes.filter((c) => c !== finishCode)
+            : [...l.selectedFinishCodes, finishCode],
+        };
+      })
+    );
+  };
+
+  const handleAddLine = () => {
+    const prod = productMap.get(newProductCode) || filteredCatalog[0] || products[0];
+    if (!prod) return;
+    setLines((prev) => [...prev, makeDefaultLine(prod)]);
+  };
+
+  const handleRemoveLine = (uid: string) => {
+    setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.uid !== uid) : prev));
+  };
+
+  const { calculation, calcError } = useMemo(() => {
+    try {
+      const engineLines: CommercialLineInput[] = lines.map((line) => {
+        const product = productMap.get(line.productCode) || products[0];
+        const finishes = line.selectedFinishCodes
+          .map((code) => productMap.get(code))
+          .filter((p): p is CatalogProduct => Boolean(p))
+          .map((f) => ({
+            code: f.code,
+            name: f.name,
+            unit_price: f.base_price,
+            tag: f.metadata?.finish_tag,
+          }));
+
+        return {
+          id: line.uid,
+          product,
+          quantity: line.quantity,
+          width: !line.useDirectArea && product.billing_unit === 'm2' ? line.width : undefined,
+          height: !line.useDirectArea && product.billing_unit === 'm2' ? line.height : undefined,
+          dimension_unit: line.dimensionUnit,
+          direct_area_m2:
+            line.useDirectArea && product.billing_unit === 'm2' ? line.directAreaM2 : undefined,
+          pricing_method: line.pricingMethod,
+          roll_width_m: line.pricingMethod === 'ROLL_CONSUMPTION' ? line.rollWidthM : undefined,
+          linear_length: product.billing_unit === 'ml' ? line.linearLength : undefined,
+          linear_mode: line.linearMode,
+          finishes,
+          override_unit_price: line.useOverridePrice ? line.overrideUnitPrice : undefined,
+          price_source: line.useOverridePrice ? line.priceSource : 'TARIFARIO',
+          discount_percent: line.discountPercent,
+          notes: line.notes,
+        };
+      });
+
+      const res = calculateCommercialQuote({
+        lines: engineLines,
+        global_discount_percent: globalDiscountPercent,
+        tax_rate: 0.16,
+        tax_mode: taxMode,
+        price_list_version: priceList.version,
+      });
+      return { calculation: res, calcError: null };
+    } catch (err: any) {
+      return {
+        calculation: null,
+        calcError:
+          err instanceof PricingValidationError
+            ? err.message
+            : err?.message || 'Error calculando cotización.',
+      };
+    }
+  }, [lines, productMap, products, globalDiscountPercent, taxMode, priceList.version]);
+
+  const handleSave = async (isDraft: boolean) => {
+    if (!selectedClientId) {
+      onShowNotification('Selecciona un cliente registrado antes de guardar.', 'error');
+      return;
+    }
+    if (!calculation) {
+      onShowNotification(calcError || 'Corrige los errores de validación antes de guardar.', 'error');
+      return;
+    }
+
+    const titleToSave =
+      projectTitle.trim() ||
+      `Cotización Tarifario v${priceList.version} - ${new Date().toLocaleDateString('es-MX')}`;
+
+    const quoteItems: Omit<QuoteItem, 'id' | 'quote_id'>[] = calculation.lines.map((l) => ({
+      description: l.description,
+      quantity: l.quantity,
+      unit: l.unit,
+      unit_price: l.unit_price,
+      subtotal: l.subtotal,
+      substrate_finishing: [
+        l.price_source !== 'TARIFARIO' ? `Precio ${l.price_source}` : `Tarifario v${priceList.version}`,
+        l.finishes_applied.length > 0
+          ? `Acabados: ${l.finishes_applied.map((f) => f.name).join(', ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      product_code: l.product_code,
+      billing_unit: l.billing_unit,
+      price_source: l.price_source,
+      discount_percent: l.snapshot.discount_percent,
+      pricing_snapshot: l.snapshot,
+    }));
+
+    setIsSubmitting(true);
+    try {
+      const { data, error } = await quoteService.createQuote(
+        {
+          client_id: selectedClientId,
+          project_title: titleToSave,
+          project_type: 'comercial_v4',
+          status: isDraft ? 'borrador' : 'enviada',
+          subtotal: calculation.subtotal,
+          tax_rate: 16,
+          tax_amount: calculation.tax_amount,
+          discount_amount: calculation.discount_total,
+          total: calculation.total,
+          currency: 'MXN',
+          valid_until: validUntil,
+          tax_mode: taxMode,
+          technical_notes:
+            `Motor Comercial Tarifario v${priceList.version} (${taxMode})` +
+            (observations.trim() ? ` | ${observations.trim()}` : ''),
+          observations: observations.trim() || undefined,
+        },
+        quoteItems
+      );
+
+      if (error || !data) {
+        throw new Error(error || 'No se pudo guardar la cotización.');
+      }
+
+      onShowNotification(
+        isDraft
+          ? `Borrador ${data.quote_number} guardado con snapshot v${priceList.version}`
+          : `Cotización ${data.quote_number} generada con éxito`,
+        'success'
+      );
+      onQuoteCreated(data);
+    } catch (err: any) {
+      onShowNotification(err?.message || 'Error guardando cotización', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-5 w-full">
+      {/* Header del motor */}
+      <div className="bg-white rounded-3xl border border-[#DEE4DF] p-5 sm:p-6 shadow-2xs flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#E8F5E9] text-[#0F5132] flex items-center justify-center">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-black text-slate-900">
+                Cotización Comercial Multi-Partida
+              </h2>
+              <p className="text-xs text-slate-500">
+                {priceList.name} · Vigencia {priceList.effective_date} ({products.length} productos)
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-full border ${
+              catalogSource === 'supabase'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-amber-50 text-amber-800 border-amber-200'
+            }`}
+          >
+            {catalogSource === 'supabase' ? 'Catálogo Supabase v4' : 'Catálogo Local v4 (Seed)'}
+          </span>
+        </div>
+
+        {/* Cliente, proyecto, vigencia */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="flex flex-col gap-1">
+            <label className="text-[11px] font-bold text-slate-500 uppercase flex items-center gap-1">
+              <Building2 className="w-3.5 h-3.5" /> Cliente
+            </label>
+            {clients.length > 0 ? (
+              <select
+                value={selectedClientId}
+                onChange={(e) => setSelectedClientId(e.target.value)}
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#198754]"
+              >
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.business_name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <button
+                type="button"
+                onClick={onConfigureClients}
+                className="px-3 py-2.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs font-bold text-left cursor-pointer"
+              >
+                Sin clientes registrados — Ir a Clientes
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-[11px] font-bold text-slate-500 uppercase">Título / Proyecto</label>
+            <input
+              type="text"
+              value={projectTitle}
+              onChange={(e) => setProjectTitle(e.target.value)}
+              placeholder="Ej. Señalización y viniles sucursal"
+              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#198754]"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-[11px] font-bold text-slate-500 uppercase flex items-center gap-1">
+              <Calendar className="w-3.5 h-3.5" /> Vigencia
+            </label>
+            <input
+              type="date"
+              value={validUntil}
+              onChange={(e) => setValidUntil(e.target.value)}
+              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#198754]"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Selector para agregar nueva partida */}
+      <div className="bg-white rounded-2xl border border-[#DEE4DF] p-4 flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+        <div className="flex flex-col gap-1 sm:w-52">
+          <label className="text-[10px] font-bold text-slate-500 uppercase">Categoría</label>
+          <select
+            value={categoryFilter}
+            onChange={(e) => {
+              const cat = e.target.value as CatalogCategory | 'all';
+              setCategoryFilter(cat);
+              const first = cat === 'all' ? products[0] : products.find((p) => p.category === cat);
+              if (first) setNewProductCode(first.code);
+            }}
+            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+          >
+            <option value="all">Todas ({products.length})</option>
+            {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1 flex-1">
+          <label className="text-[10px] font-bold text-slate-500 uppercase">Producto del Tarifario v4</label>
+          <select
+            value={newProductCode}
+            onChange={(e) => setNewProductCode(e.target.value)}
+            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+          >
+            {filteredCatalog.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.code} · {p.name} — ${p.base_price.toFixed(2)}/{getBillingUnitLabel(p.billing_unit)}
+                {p.status !== 'TARIFARIO' ? ` [${p.status}]` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleAddLine}
+          className="px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#198754] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+        >
+          <Plus className="w-4 h-4" /> Agregar partida
+        </button>
+      </div>
+
+      {/* Partidas */}
+      <div className="flex flex-col gap-3">
+        {lines.map((line, idx) => {
+          const prod = productMap.get(line.productCode) || products[0];
+          const computed = calculation?.lines[idx];
+          const applicableFinishes = finishOptions.filter((f) => f.code !== prod.code);
+
+          return (
+            <div
+              key={line.uid}
+              className="bg-white rounded-2xl border border-[#DEE4DF] p-4 sm:p-5 flex flex-col gap-3 shadow-2xs"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-[#E8F5E9] text-[#0F5132]">
+                      {prod.code}
+                    </span>
+                    <select
+                      value={line.productCode}
+                      onChange={(e) => {
+                        const next = productMap.get(e.target.value);
+                        if (next) {
+                          updateLine(line.uid, {
+                            productCode: next.code,
+                            rollWidthM: next.nominal_width_m || next.metadata?.roll_width_m || 1.1,
+                            overrideUnitPrice: next.base_price,
+                            selectedFinishCodes: [],
+                          });
+                        }
+                      }}
+                      className="text-sm font-bold text-slate-900 bg-transparent border-b border-dashed border-slate-300 focus:outline-none focus:border-[#198754] max-w-full"
+                    >
+                      {products.map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {p.name} (${p.base_price.toFixed(2)}/{getBillingUnitLabel(p.billing_unit)})
+                        </option>
+                      ))}
+                    </select>
+                    {prod.status !== 'TARIFARIO' && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                        {prod.status}
+                      </span>
+                    )}
+                    {prod.metadata?.includes && prod.metadata.includes.length > 0 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
+                        Incluye: {prod.metadata.includes.join(', ')}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="text-right">
+                    <span className="text-[10px] text-slate-400 uppercase block font-bold">Subtotal partida</span>
+                    <span className="font-mono text-sm font-black text-[#0F5132]">
+                      ${computed ? computed.subtotal.toFixed(2) : '—'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveLine(line.uid)}
+                    disabled={lines.length === 1}
+                    className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 cursor-pointer"
+                    title="Eliminar partida"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Controles de cantidad y dimensiones */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">
+                    {prod.billing_unit === 'thousand'
+                      ? 'Millares'
+                      : prod.billing_unit === 'sheet'
+                      ? 'Hojas'
+                      : prod.billing_unit === 'ml'
+                      ? 'Piezas / Tramos'
+                      : 'Cantidad'}
+                  </label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    value={line.quantity}
+                    onChange={(e) => updateLine(line.uid, { quantity: Number(e.target.value) })}
+                    className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                  />
+                </div>
+
+                {prod.billing_unit === 'm2' && (
+                  <>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Modo Área</label>
+                      <select
+                        value={line.useDirectArea ? 'direct' : line.pricingMethod}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === 'direct') {
+                            updateLine(line.uid, { useDirectArea: true, pricingMethod: 'NET_AREA' });
+                          } else {
+                            updateLine(line.uid, {
+                              useDirectArea: false,
+                              pricingMethod: v as M2PricingMethod,
+                            });
+                          }
+                        }}
+                        className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                      >
+                        <option value="NET_AREA">Área neta</option>
+                        <option value="ROLL_CONSUMPTION">Rollo completo</option>
+                        <option value="direct">m² directos</option>
+                      </select>
+                    </div>
+
+                    {line.useDirectArea ? (
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] font-bold text-slate-500 uppercase">m² totales</label>
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="any"
+                          value={line.directAreaM2}
+                          onChange={(e) => updateLine(line.uid, { directAreaM2: Number(e.target.value) })}
+                          className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-bold text-slate-500 uppercase">Ancho</label>
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            value={line.width}
+                            onChange={(e) => updateLine(line.uid, { width: Number(e.target.value) })}
+                            className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-bold text-slate-500 uppercase">Alto</label>
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            value={line.height}
+                            onChange={(e) => updateLine(line.uid, { height: Number(e.target.value) })}
+                            className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-bold text-slate-500 uppercase">Unidad</label>
+                          <select
+                            value={line.dimensionUnit}
+                            onChange={(e) =>
+                              updateLine(line.uid, { dimensionUnit: e.target.value as LengthUnit })
+                            }
+                            className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                          >
+                            <option value="m">m</option>
+                            <option value="cm">cm</option>
+                            <option value="mm">mm</option>
+                            <option value="in">in</option>
+                          </select>
+                        </div>
+                        {line.pricingMethod === 'ROLL_CONSUMPTION' && (
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[10px] font-bold text-slate-500 uppercase">Ancho rollo (m)</label>
+                            <input
+                              type="number"
+                              min="0.1"
+                              step="0.01"
+                              value={line.rollWidthM}
+                              onChange={(e) =>
+                                updateLine(line.uid, { rollWidthM: Number(e.target.value) })
+                              }
+                              className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                            />
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
+
+                {prod.billing_unit === 'ml' && (
+                  <>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Largo (m)</label>
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="any"
+                        value={line.linearLength}
+                        onChange={(e) => updateLine(line.uid, { linearLength: Number(e.target.value) })}
+                        className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Cobro ML</label>
+                      <select
+                        value={line.linearMode}
+                        onChange={(e) =>
+                          updateLine(line.uid, { linearMode: e.target.value as LinearPricingMode })
+                        }
+                        className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                      >
+                        <option value="FRACTIONAL">Fraccional</option>
+                        <option value="CEIL_METER">Metro cerrado ↑</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase">Desc. %</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={line.discountPercent}
+                    onChange={(e) =>
+                      updateLine(line.uid, { discountPercent: Number(e.target.value) })
+                    }
+                    className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              {/* Precio manual / negociado */}
+              <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-100 text-xs">
+                <label className="flex items-center gap-1.5 text-slate-600 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={line.useOverridePrice}
+                    onChange={(e) =>
+                      updateLine(line.uid, {
+                        useOverridePrice: e.target.checked,
+                        overrideUnitPrice: prod.base_price,
+                      })
+                    }
+                  />
+                  <Tag className="w-3.5 h-3.5 text-slate-400" />
+                  Precio negociado / manual
+                </label>
+
+                {line.useOverridePrice && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={line.overrideUnitPrice}
+                      onChange={(e) =>
+                        updateLine(line.uid, { overrideUnitPrice: Number(e.target.value) })
+                      }
+                      className="w-24 px-2 py-1 border border-amber-300 bg-amber-50 rounded-lg font-mono font-bold text-xs"
+                    />
+                    <select
+                      value={line.priceSource === 'TARIFARIO' ? 'NEGOCIADO' : line.priceSource}
+                      onChange={(e) =>
+                        updateLine(line.uid, { priceSource: e.target.value as PriceSource })
+                      }
+                      className="px-2 py-1 border border-amber-300 bg-amber-50 rounded-lg text-[11px] font-bold"
+                    >
+                      <option value="NEGOCIADO">NEGOCIADO</option>
+                      <option value="MANUAL">MANUAL</option>
+                    </select>
+                  </div>
+                )}
+
+                {computed && (
+                  <span className="ml-auto text-[11px] text-slate-500 font-mono">
+                    {computed.quantity} {computed.unit} × ${computed.unit_price.toFixed(2)} ({computed.price_source})
+                  </span>
+                )}
+              </div>
+
+              {/* Acabados adicionales (con prevención de doble cobro) */}
+              {(prod.billing_unit === 'm2' || prod.billing_unit === 'sheet') && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase mr-1">
+                    Acabados:
+                  </span>
+                  {applicableFinishes.map((fin) => {
+                    const checked = line.selectedFinishCodes.includes(fin.code);
+                    return (
+                      <button
+                        key={fin.code}
+                        type="button"
+                        onClick={() => toggleFinish(line.uid, fin.code)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          checked
+                            ? 'bg-[#0F5132] text-white border-[#0F5132]'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        {fin.name} (+${fin.base_price}/{getBillingUnitLabel(fin.billing_unit)})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Alertas de doble cobro omitido o estatus PROPUESTO */}
+              {computed && (computed.finishes_skipped.length > 0 || computed.warnings.length > 0) && (
+                <div className="flex flex-col gap-1 pt-1">
+                  {computed.finishes_skipped.map((sk, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-1.5 text-[11px] text-blue-700 bg-blue-50 border border-blue-100 rounded-lg px-2.5 py-1.5"
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                      <span>{sk.reason}</span>
+                    </div>
+                  ))}
+                  {computed.warnings.map((w, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{w}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Error de validación */}
+      {calcError && (
+        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{calcError}</span>
+        </div>
+      )}
+
+      {/* Totales, IVA y Guardado */}
+      <div className="bg-white rounded-3xl border border-[#DEE4DF] p-5 sm:p-6 shadow-2xs flex flex-col gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="flex flex-col gap-2">
+            <label className="text-[11px] font-bold text-slate-500 uppercase">Observaciones</label>
+            <textarea
+              rows={2}
+              value={observations}
+              onChange={(e) => setObservations(e.target.value)}
+              placeholder="Tiempo de entrega, instalación, condiciones..."
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-[#198754] resize-none"
+            />
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="font-bold text-slate-500">Desc. global %:</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value={globalDiscountPercent}
+                  onChange={(e) => setGlobalDiscountPercent(Number(e.target.value))}
+                  className="w-20 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-mono font-bold text-xs"
+                />
+              </div>
+
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setTaxMode('IVA_AGREGADO')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    taxMode === 'IVA_AGREGADO' ? 'bg-white text-[#0F5132] shadow-2xs' : 'text-slate-500'
+                  }`}
+                >
+                  + 16% IVA
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTaxMode('IVA_INCLUIDO')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    taxMode === 'IVA_INCLUIDO' ? 'bg-white text-[#0F5132] shadow-2xs' : 'text-slate-500'
+                  }`}
+                >
+                  IVA incluido
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-between gap-1.5 text-right text-xs bg-[#F8FAF8] p-4 rounded-2xl border border-[#E4EAE5]">
+            <div className="flex justify-between text-slate-500">
+              <span>Subtotal bruto:</span>
+              <span className="font-mono">
+                ${calculation ? calculation.subtotal_before_discount.toFixed(2) : '0.00'}
+              </span>
+            </div>
+            {calculation && calculation.discount_total > 0 && (
+              <div className="flex justify-between text-rose-600 font-semibold">
+                <span>Descuentos:</span>
+                <span className="font-mono">-${calculation.discount_total.toFixed(2)}</span>
+              </div>
+            )}
+            <div className="flex justify-between text-slate-600 font-semibold">
+              <span>Subtotal (base gravable):</span>
+              <span className="font-mono">${calculation ? calculation.subtotal.toFixed(2) : '0.00'}</span>
+            </div>
+            <div className="flex justify-between text-slate-500">
+              <span>IVA (16% {taxMode === 'IVA_INCLUIDO' ? 'desglosado' : 'agregado'}):</span>
+              <span className="font-mono">${calculation ? calculation.tax_amount.toFixed(2) : '0.00'}</span>
+            </div>
+            <div className="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
+              <span>TOTAL MXN:</span>
+              <span className="font-mono text-lg text-[#0F5132]">
+                ${calculation ? calculation.total.toFixed(2) : '0.00'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold cursor-pointer"
+          >
+            Cancelar
+          </button>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              disabled={isSubmitting || Boolean(calcError)}
+              onClick={() => handleSave(true)}
+              className="px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" /> Guardar Borrador
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting || Boolean(calcError)}
+              onClick={() => handleSave(false)}
+              className="px-6 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              {isSubmitting ? 'Guardando...' : 'Generar Cotización v4'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

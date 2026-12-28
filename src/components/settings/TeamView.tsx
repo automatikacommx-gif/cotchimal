@@ -58,10 +58,13 @@ export const TeamView: React.FC<TeamViewProps> = ({ onShowToast }) => {
       return;
     }
 
-    if (inviteRole === 'admin' && inviteEmail.trim().toLowerCase() !== '01luisenrique@gmail.com') {
+    if (
+      inviteRole === 'admin' &&
+      !['automatika.com.mx@gmail.com', '01luisenrique@gmail.com'].includes(inviteEmail.trim().toLowerCase())
+    ) {
       onShowToast({
         type: 'error',
-        message: 'El rol Administrador está restringido exclusivamente a 01luisenrique@gmail.com. Asigna Vendedor o Miembro.',
+        message: 'El rol Administrador está restringido a correos autorizados. Asigna Vendedor o Miembro.',
       });
       return;
     }

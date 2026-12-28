@@ -8,6 +8,7 @@ import {
   PackagingCalculationResult,
 } from '../../services/calculationService';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
+import { CommercialQuoteBuilder } from './CommercialQuoteBuilder';
 import { 
   Calculator, 
   Check, 
@@ -199,6 +200,9 @@ export const QuoteWizard: React.FC<QuoteWizardProps> = ({
   onConfigureClients,
   onViewConfigSummary,
 }) => {
+  // Modo principal del cotizador: Motor Comercial Tarifario v4 vs Técnico (Offset/Empaque/Editorial/GF)
+  const [quoteEngineMode, setQuoteEngineMode] = useState<'tarifario_v4' | 'tecnico'>('tarifario_v4');
+
   // Estado de vista: 'form' (especificaciones) o 'review' (desglose de cálculo y costeo)
   const [viewMode, setViewMode] = useState<'form' | 'review'>('form');
 
@@ -645,6 +649,38 @@ export const QuoteWizard: React.FC<QuoteWizardProps> = ({
   const hasClients = Boolean(clients && clients.length > 0);
   const canQuote = hasMachines && hasSubstrates && hasClients;
 
+  if (quoteEngineMode === 'tarifario_v4') {
+    return (
+      <div className="flex flex-col w-full pb-20 gap-5 max-w-5xl mx-auto">
+        <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-2xl border border-[#DEE4DF] w-fit">
+          <button
+            type="button"
+            onClick={() => setQuoteEngineMode('tarifario_v4')}
+            className="px-4 py-2 rounded-xl bg-[#0F5132] text-white text-xs font-bold shadow-xs cursor-pointer"
+          >
+            Tarifario v4 (Multi-partida)
+          </button>
+          <button
+            type="button"
+            onClick={() => setQuoteEngineMode('tecnico')}
+            className="px-4 py-2 rounded-xl text-slate-600 hover:bg-[#EFF5F0] text-xs font-bold cursor-pointer"
+          >
+            Producción Técnica (Offset / Empaque / Editorial)
+          </button>
+        </div>
+
+        <CommercialQuoteBuilder
+          clients={clients}
+          initialClient={initialClient}
+          onQuoteCreated={onQuoteCreated}
+          onCancel={onCancel}
+          onShowNotification={onShowNotification}
+          onConfigureClients={onConfigureClients}
+        />
+      </div>
+    );
+  }
+
   if (config && !canQuote) {
     return (
       <div className="w-full max-w-2xl mx-auto py-8">
@@ -806,6 +842,23 @@ export const QuoteWizard: React.FC<QuoteWizardProps> = ({
 
   return (
     <div className="flex flex-col w-full pb-20 gap-6 max-w-4xl mx-auto">
+      <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-2xl border border-[#DEE4DF] w-fit">
+        <button
+          type="button"
+          onClick={() => setQuoteEngineMode('tarifario_v4')}
+          className="px-4 py-2 rounded-xl text-slate-600 hover:bg-[#EFF5F0] text-xs font-bold cursor-pointer"
+        >
+          Tarifario v4 (Multi-partida)
+        </button>
+        <button
+          type="button"
+          onClick={() => setQuoteEngineMode('tecnico')}
+          className="px-4 py-2 rounded-xl bg-[#0F5132] text-white text-xs font-bold shadow-xs cursor-pointer"
+        >
+          Producción Técnica (Offset / Empaque / Editorial)
+        </button>
+      </div>
+
       {/* Unsaved Changes Modal matching Image 4 */}
       <UnsavedChangesModal
         isOpen={showUnsavedModal}

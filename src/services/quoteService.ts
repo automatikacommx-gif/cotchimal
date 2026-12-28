@@ -430,12 +430,27 @@ export const quoteService = {
           delete payloadToInsert.user_id;
         }
 
-        // 1. Insertar cotización
-        const { data: quoteRecord, error: quoteError } = await supabase
+        // 1. Insertar cotización (con fallback si aún faltan tax_mode o project_type comercial_v4 en Supabase)
+        let { data: quoteRecord, error: quoteError } = await supabase
           .from('quotes')
           .insert([payloadToInsert])
           .select('*, client:clients(*)')
           .single();
+
+        if (quoteError && (quoteError.code === 'PGRST204' || quoteError.code === '42703' || quoteError.code === '23514')) {
+          const fallbackPayload = { ...payloadToInsert };
+          delete fallbackPayload.tax_mode;
+          if (fallbackPayload.project_type === 'comercial_v4') {
+            fallbackPayload.project_type = 'general';
+          }
+          const retryQuote = await supabase
+            .from('quotes')
+            .insert([fallbackPayload])
+            .select('*, client:clients(*)')
+            .single();
+          quoteRecord = retryQuote.data;
+          quoteError = retryQuote.error;
+        }
 
         if (quoteError) {
           if (isTableMissingError(quoteError)) {
@@ -449,17 +464,32 @@ export const quoteService = {
 
         setSupabaseTablesStatus(true);
 
-        // 2. Insertar partidas vinculadas
+        // 2. Insertar partidas vinculadas (con fallback automático si aún faltan columnas de snapshot en Supabase)
         if (items && items.length > 0) {
           const itemsToInsert = items.map((item) => ({
             ...item,
             quote_id: quoteRecord.id,
           }));
 
-          const { data: insertedItems, error: itemsError } = await supabase
+          let { data: insertedItems, error: itemsError } = await supabase
             .from('quote_items')
             .insert(itemsToInsert)
             .select();
+
+          if (itemsError && (itemsError.code === 'PGRST204' || itemsError.code === '42703')) {
+            const legacyItems = items.map((item) => ({
+              quote_id: quoteRecord.id,
+              description: item.description,
+              quantity: item.quantity,
+              unit: item.unit,
+              unit_price: item.unit_price,
+              substrate_finishing: item.substrate_finishing || '',
+              subtotal: item.subtotal,
+            }));
+            const retryRes = await supabase.from('quote_items').insert(legacyItems).select();
+            insertedItems = retryRes.data;
+            itemsError = retryRes.error;
+          }
 
           if (!itemsError && insertedItems) {
             quoteRecord.items = insertedItems;

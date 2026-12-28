@@ -73,7 +73,7 @@ export interface Client {
   updated_at: string;
 }
 
-export type ProjectType = 'general' | 'editorial' | 'empaque' | 'gran_formato';
+export type ProjectType = 'general' | 'editorial' | 'empaque' | 'gran_formato' | 'comercial_v4';
 
 export type QuoteStatus = 'borrador' | 'enviada' | 'negociacion' | 'aceptada' | 'rechazada';
 
@@ -86,6 +86,12 @@ export interface QuoteItem {
   unit_price: number;
   substrate_finishing?: string;
   subtotal: number;
+  // Trazabilidad / snapshot (Tarifario v4)
+  product_code?: string;
+  billing_unit?: string;
+  price_source?: 'TARIFARIO' | 'MANUAL' | 'NEGOCIADO';
+  discount_percent?: number;
+  pricing_snapshot?: Record<string, any>;
 }
 
 export interface QuoteOptionalFields {
@@ -111,6 +117,7 @@ export interface Quote {
   technical_notes?: string;
   material?: string;
   observations?: string;
+  tax_mode?: 'IVA_AGREGADO' | 'IVA_INCLUIDO';
   created_at: string;
   updated_at: string;
   client?: Client;

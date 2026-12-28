@@ -75,10 +75,13 @@ export const teamService = {
     const email = memberData.email.trim();
     if (!email) return { data: null, error: 'El correo electrónico es requerido' };
 
-    if (memberData.role === 'admin' && email.toLowerCase() !== '01luisenrique@gmail.com') {
+    if (
+      memberData.role === 'admin' &&
+      !['automatika.com.mx@gmail.com', '01luisenrique@gmail.com'].includes(email.toLowerCase())
+    ) {
       return {
         data: null,
-        error: 'Restricción de seguridad: El rol de Administrador está reservado exclusivamente para 01luisenrique@gmail.com. Los miembros adicionales deben registrarse como Vendedor o Miembro.',
+        error: 'Restricción de seguridad: El rol de Administrador está reservado a correos autorizados. Los miembros adicionales deben registrarse como Vendedor o Miembro.',
       };
     }
 
