@@ -1,18 +1,17 @@
 import React, { useState } from 'react';
 import { Quote, QuoteStatus } from '../../types';
 import { quoteService } from '../../services/quoteService';
+import { buildQuoteWhatsAppUrl, downloadQuotePdf } from '../../services/quotePdfService';
 import { 
   X, 
-  Printer, 
+  FileDown,
+  Loader2,
+  MessageCircle,
   CheckCircle2, 
   Clock, 
   Send, 
   XCircle, 
-  Building2, 
-  Calendar, 
   Receipt,
-  FileText,
-  DollarSign
 } from 'lucide-react';
 
 interface QuoteDetailModalProps {
@@ -31,6 +30,7 @@ export const QuoteDetailModal: React.FC<QuoteDetailModalProps> = ({
   onShowNotification,
 }) => {
   const [updating, setUpdating] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
 
   if (!isOpen || !quote) return null;
 
@@ -50,8 +50,21 @@ export const QuoteDetailModal: React.FC<QuoteDetailModalProps> = ({
     }
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handleDownloadPdf = async () => {
+    setGeneratingPdf(true);
+    try {
+      const filename = await downloadQuotePdf(quote);
+      onShowNotification(`PDF descargado: ${filename}`, 'success');
+    } catch (err: any) {
+      onShowNotification(err?.message || 'No se pudo generar el PDF oficial', 'error');
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  const handleSendWhatsApp = () => {
+    const url = buildQuoteWhatsAppUrl(quote);
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -77,15 +90,10 @@ export const QuoteDetailModal: React.FC<QuoteDetailModalProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={handlePrint}
-              className="p-2 rounded-xl text-slate-600 hover:bg-slate-200 transition-colors"
-              title="Imprimir / Exportar a PDF"
-            >
-              <Printer className="w-4 h-4" />
-            </button>
-            <button
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors"
+              className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+              title="Cerrar"
             >
               <X className="w-5 h-5" />
             </button>
@@ -259,10 +267,36 @@ export const QuoteDetailModal: React.FC<QuoteDetailModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-[#F8FAF8] border-t border-[#E4EAE5] flex items-center justify-end">
+        <div className="px-6 py-3.5 bg-[#F8FAF8] border-t border-[#E4EAE5] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={generatingPdf}
+              className="px-4 py-2 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {generatingPdf ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <FileDown className="w-4 h-4" />
+              )}
+              <span>{generatingPdf ? 'Generando PDF...' : 'Descargar PDF'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSendWhatsApp}
+              className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Enviar por WhatsApp</span>
+            </button>
+          </div>
+
           <button
+            type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition-colors"
+            className="px-5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
           >
             Cerrar Ficha
           </button>

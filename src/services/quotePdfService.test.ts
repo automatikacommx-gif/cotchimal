@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { PDFDocument } from 'pdf-lib';
+import { Quote } from '../types';
+import {
+  buildPdfFilename,
+  buildQuoteWhatsAppUrl,
+  generateQuotePdfBytes,
+  getCleanItemSubtitle,
+  getCleanObservations,
+  sanitizePdfText,
+} from './quotePdfService';
+
+const templatePath = path.resolve(process.cwd(), 'public', 'papeleria-grupo-chimal.pdf');
+const templateBytes = fs.readFileSync(templatePath);
+
+const makeSampleQuote = (overrides: Partial<Quote> = {}): Quote => ({
+  id: 'q-test-1',
+  quote_number: 'CHM-2026-06467',
+  client_id: 'c-1',
+  project_title: 'Señalización y viniles sucursal Toluca Norte',
+  project_type: 'comercial_v4',
+  status: 'enviada',
+  subtotal: 16100,
+  tax_rate: 16,
+  tax_amount: 2576,
+  discount_amount: 500,
+  total: 18176,
+  currency: 'MXN',
+  valid_until: '2026-12-31',
+  technical_notes: 'Motor Comercial Tarifario v4 (IVA_AGREGADO)',
+  observations: '',
+  tax_mode: 'IVA_AGREGADO',
+  created_at: '2026-12-28T13:00:00Z',
+  updated_at: '2026-12-28T13:00:00Z',
+  client: {
+    id: 'c-1',
+    business_name: 'Dodge Industrial México S.A. de C.V.',
+    rfc: 'DIM010101AB1',
+    contact_name: 'Laura Martínez',
+    contact_role: 'Compras',
+    email: 'laura@dodge.mx',
+    phone: '722-555-0199',
+    address: 'Toluca, Edo. Méx.',
+    category: 'Automotriz',
+    tags: [],
+    notes: '',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  },
+  items: [
+    {
+      description: 'ECO-003 · Vinil impreso alta res (20 m²) + Laminado vinil',
+      quantity: 20,
+      unit: 'm²',
+      unit_price: 230,
+      substrate_finishing: 'Tarifario v4 · Acabados: Laminado vinil',
+      subtotal: 4600,
+    },
+    {
+      description: 'ECO-003 · Vinil impreso alta res (50 m²) + Laminado vinil',
+      quantity: 50,
+      unit: 'm²',
+      unit_price: 230,
+      substrate_finishing: 'Precio NEGOCIADO · Acabados: Laminado vinil',
+      subtotal: 11500,
+    },
+  ],
+  ...overrides,
+});
+
+test('1. buildPdfFilename y sanitizePdfText conservan acentos/m² y eliminan caracteres no WinAnsi', () => {
+  assert.equal(buildPdfFilename('CHM-2026-06467'), 'Cotizacion_CHM-2026-06467.pdf');
+  assert.equal(sanitizePdfText('Cotización m² → ok ✓ 🚀'), 'Cotización m² -> ok *');
+});
+
+test('2. getCleanObservations y getCleanItemSubtitle omiten texto técnico interno', () => {
+  const obs = getCleanObservations({
+    observations: '',
+    technical_notes: 'Motor Comercial Tarifario v4 (IVA_AGREGADO)',
+  });
+  assert.doesNotMatch(obs, /Motor Comercial Tarifario/i);
+  assert.doesNotMatch(obs, /IVA_AGREGADO/i);
+  assert.match(obs, /Vigencia/i);
+
+  const obsWithExtra = getCleanObservations({
+    observations: '',
+    technical_notes: 'Motor Comercial Tarifario v4 (IVA_INCLUIDO) | Entrega en 5 días hábiles',
+  });
+  assert.equal(obsWithExtra, 'Entrega en 5 días hábiles');
+
+  assert.equal(getCleanItemSubtitle('Tarifario v4 · Acabados: Laminado vinil'), 'Acabados: Laminado vinil');
+  assert.equal(getCleanItemSubtitle('Precio NEGOCIADO · Acabados: Corte a registro'), 'Acabados: Corte a registro');
+  assert.equal(getCleanItemSubtitle('Tarifario v4'), '');
+});
+
+test('3. generateQuotePdfBytes genera PDF de 1 página sobre la papelería oficial (612×792)', async () => {
+  const quote = makeSampleQuote();
+  const bytes = await generateQuotePdfBytes(quote, templateBytes);
+  assert.ok(bytes.byteLength > 20000);
+
+  const doc = await PDFDocument.load(bytes);
+  assert.equal(doc.getPageCount(), 1);
+  assert.deepEqual(doc.getPage(0).getSize(), { width: 612, height: 792 });
+});
+
+test('4. generateQuotePdfBytes pagina automáticamente clonando la plantilla con muchas partidas', async () => {
+  const manyItems = Array.from({ length: 28 }, (_, i) => ({
+    description: `ECO-00${(i % 8) + 1} · Partida de prueba #${i + 1} con impresión alta resolución y acabado protector`,
+    quantity: i + 1,
+    unit: 'm²',
+    unit_price: 185.5,
+    substrate_finishing: 'Tarifario v4 · Acabados: Laminado vinil, Corte a registro',
+    subtotal: Number(((i + 1) * 185.5).toFixed(2)),
+  }));
+
+  const quote = makeSampleQuote({
+    tax_mode: 'IVA_INCLUIDO',
+    observations: 'Entrega estimada en 4 días hábiles previa aprobación de artes y anticipo del 50%.',
+    items: manyItems,
+  });
+
+  const bytes = await generateQuotePdfBytes(quote, templateBytes);
+  const doc = await PDFDocument.load(bytes);
+  assert.ok(doc.getPageCount() >= 2, `Esperaba >= 2 páginas, obtuvo ${doc.getPageCount()}`);
+  for (const page of doc.getPages()) {
+    assert.deepEqual(page.getSize(), { width: 612, height: 792 });
+  }
+});
+
+test('5. buildQuoteWhatsAppUrl prellena lada 52 y mensaje ejecutivo', () => {
+  const url = buildQuoteWhatsAppUrl(makeSampleQuote());
+  assert.match(url, /^https:\/\/wa\.me\/527225550199\?text=/);
+  const decoded = decodeURIComponent(url.split('?text=')[1]);
+  assert.match(decoded, /CHM-2026-06467/);
+  assert.match(decoded, /Toluca Norte/);
+  assert.match(decoded, /18,176\.00/);
+  assert.match(decoded, /31\/12\/2026/);
+
+  const noPhoneUrl = buildQuoteWhatsAppUrl(
+    makeSampleQuote({
+      client: { ...makeSampleQuote().client!, phone: '' },
+    })
+  );
+  assert.match(noPhoneUrl, /^https:\/\/wa\.me\/\?text=/);
+});
