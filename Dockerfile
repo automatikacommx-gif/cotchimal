@@ -1,11 +1,11 @@
 # Stage 1: Build de la aplicación con Node 20
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
 # Instalar dependencias
 COPY package.json package-lock.json* ./
-RUN npm ci
+RUN npm install
 
 # Copiar código fuente
 COPY . .
