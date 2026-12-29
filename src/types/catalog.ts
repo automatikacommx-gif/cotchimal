@@ -101,6 +101,8 @@ export interface CommercialLineInput {
   discount_percent?: number;
   /** Notas libres de la partida */
   notes?: string;
+  /** Desglose de acomodo/aprovechamiento (Fase 2A) para trazabilidad en pricing_snapshot */
+  nesting?: Record<string, any> | null;
 }
 
 export interface CommercialLineSnapshot {
@@ -128,6 +130,7 @@ export interface CommercialLineSnapshot {
   line_discount_amount: number;
   line_subtotal: number;
   warnings: string[];
+  nesting?: Record<string, any> | null;
   computed_at: string;
 }
 

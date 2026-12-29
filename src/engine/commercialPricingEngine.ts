@@ -461,6 +461,7 @@ export function calculateCommercialLine(
     line_discount_amount: lineDiscountAmount,
     line_subtotal: lineSubtotal,
     warnings,
+    nesting: input.nesting ?? undefined,
     computed_at: new Date().toISOString(),
   };
 

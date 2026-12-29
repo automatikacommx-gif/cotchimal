@@ -4,6 +4,7 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  Grid2x2,
   Plus,
   Save,
   Search,
@@ -39,8 +40,16 @@ import {
   getBillingUnitLabel,
   getCompatibleFinishes,
   getIncludedFinishesNote,
+  normalizeToMeters,
   PricingValidationError,
 } from '../../engine/commercialPricingEngine';
+import {
+  calculateRollNesting,
+  calculateSheetNesting,
+  NestingShape,
+  RollNestingResult,
+  SheetNestingResult,
+} from '../../engine/nestingEngine';
 
 interface DraftLine {
   uid: string;
@@ -61,6 +70,20 @@ interface DraftLine {
   priceSource: PriceSource;
   discountPercent: number;
   notes: string;
+  // Fase 2A: Acomodo / Aprovechamiento
+  useNesting: boolean;
+  nestingShape: NestingShape;
+  nestingPieceWidth: number;
+  nestingPieceHeight: number;
+  nestingDiameter: number;
+  nestingUnit: LengthUnit;
+  nestingQuantity: number;
+  nestingGapMm: number;
+  nestingRollWidthM: number;
+  nestingSheetWidthM: number;
+  nestingSheetHeightM: number;
+  nestingAllowRotation: boolean;
+  nestingWastePct: number;
 }
 
 interface CommercialQuoteBuilderProps {
@@ -91,7 +114,79 @@ const makeDefaultLine = (product: CatalogProduct): DraftLine => ({
   priceSource: 'NEGOCIADO',
   discountPercent: 0,
   notes: '',
+  useNesting: false,
+  nestingShape: 'RECTANGULAR',
+  nestingPieceWidth: product.billing_unit === 'sheet' ? 30 : 5,
+  nestingPieceHeight: product.billing_unit === 'sheet' ? 40 : 10,
+  nestingDiameter: 5,
+  nestingUnit: 'cm',
+  nestingQuantity: product.billing_unit === 'sheet' ? 12 : 1000,
+  nestingGapMm: 5,
+  nestingRollWidthM: product.nominal_width_m || product.metadata?.roll_width_m || 1.5,
+  nestingSheetWidthM: product.nominal_width_m || 1.22,
+  nestingSheetHeightM: product.nominal_height_m || 2.44,
+  nestingAllowRotation: true,
+  nestingWastePct: 0,
 });
+
+const supportsNesting = (product: CatalogProduct): boolean =>
+  product.billing_unit === 'm2' ||
+  product.billing_unit === 'ml' ||
+  product.billing_unit === 'sheet';
+
+const computeLineNesting = (
+  line: DraftLine,
+  product: CatalogProduct
+): RollNestingResult | SheetNestingResult | null => {
+  if (!line.useNesting || !supportsNesting(product)) return null;
+  try {
+    const gapM = line.nestingGapMm / 1000;
+    if (product.billing_unit === 'sheet') {
+      const pw = normalizeToMeters(line.nestingPieceWidth, line.nestingUnit);
+      const ph = normalizeToMeters(line.nestingPieceHeight, line.nestingUnit);
+      return calculateSheetNesting({
+        sheetWidthM: line.nestingSheetWidthM,
+        sheetHeightM: line.nestingSheetHeightM,
+        pieceWidthM: pw,
+        pieceHeightM: ph,
+        gapM,
+        quantity: line.nestingQuantity,
+        allowRotation: line.nestingAllowRotation,
+        wasteReservePct: line.nestingWastePct,
+      });
+    }
+
+    const dM =
+      line.nestingShape === 'CIRCULAR'
+        ? normalizeToMeters(line.nestingDiameter, line.nestingUnit)
+        : undefined;
+    const pw =
+      line.nestingShape === 'RECTANGULAR'
+        ? normalizeToMeters(line.nestingPieceWidth, line.nestingUnit)
+        : undefined;
+    const ph =
+      line.nestingShape === 'RECTANGULAR'
+        ? normalizeToMeters(line.nestingPieceHeight, line.nestingUnit)
+        : undefined;
+
+    return calculateRollNesting({
+      rollNominalWidthM: line.nestingRollWidthM,
+      shape: line.nestingShape,
+      pieceWidthM: pw,
+      pieceHeightM: ph,
+      diameterM: dM,
+      gapM,
+      quantity: line.nestingQuantity,
+      allowRotation: line.nestingAllowRotation,
+    });
+  } catch (err: any) {
+    return {
+      ok: false,
+      mode: product.billing_unit === 'sheet' ? 'SHEET' : 'ROLL',
+      error: err?.message || 'Datos inválidos para cálculo de acomodo.',
+    };
+  }
+};
 
 export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   clients,
@@ -197,6 +292,15 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.uid !== uid) : prev));
   };
 
+  const nestingByLine = useMemo(() => {
+    const map = new Map<string, RollNestingResult | SheetNestingResult | null>();
+    for (const line of lines) {
+      const product = productMap.get(line.productCode) || products[0];
+      map.set(line.uid, computeLineNesting(line, product));
+    }
+    return map;
+  }, [lines, productMap, products]);
+
   const { calculation, calcError } = useMemo(() => {
     try {
       const engineLines: CommercialLineInput[] = lines.map((line) => {
@@ -214,6 +318,61 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
             unit_price: f.base_price,
             tag: f.metadata?.finish_tag,
           }));
+
+        const nesting = nestingByLine.get(line.uid) || null;
+        if (nesting && !nesting.ok) {
+          throw new PricingValidationError(`${product.code}: ${nesting.error}`);
+        }
+
+        if (nesting && nesting.ok) {
+          if (product.billing_unit === 'm2' && nesting.mode === 'ROLL') {
+            return {
+              id: line.uid,
+              product,
+              quantity: 1,
+              direct_area_m2: nesting.consumedAreaM2,
+              dimension_unit: 'm',
+              pricing_method: 'ROLL_CONSUMPTION',
+              roll_width_m: nesting.rollNominalWidthM,
+              finishes,
+              override_unit_price: line.useOverridePrice ? line.overrideUnitPrice : undefined,
+              price_source: line.useOverridePrice ? line.priceSource : 'TARIFARIO',
+              discount_percent: line.discountPercent,
+              notes: line.notes,
+              nesting,
+            };
+          }
+          if (product.billing_unit === 'ml' && nesting.mode === 'ROLL') {
+            return {
+              id: line.uid,
+              product,
+              quantity: 1,
+              linear_length: nesting.lengthM,
+              dimension_unit: 'm',
+              linear_mode: line.linearMode,
+              roll_width_m: nesting.rollNominalWidthM,
+              finishes,
+              override_unit_price: line.useOverridePrice ? line.overrideUnitPrice : undefined,
+              price_source: line.useOverridePrice ? line.priceSource : 'TARIFARIO',
+              discount_percent: line.discountPercent,
+              notes: line.notes,
+              nesting,
+            };
+          }
+          if (product.billing_unit === 'sheet' && nesting.mode === 'SHEET') {
+            return {
+              id: line.uid,
+              product,
+              quantity: nesting.purchaseSheets,
+              finishes,
+              override_unit_price: line.useOverridePrice ? line.overrideUnitPrice : undefined,
+              price_source: line.useOverridePrice ? line.priceSource : 'TARIFARIO',
+              discount_percent: line.discountPercent,
+              notes: line.notes,
+              nesting,
+            };
+          }
+        }
 
         return {
           id: line.uid,
@@ -253,7 +412,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
             : err?.message || 'Error calculando cotización.',
       };
     }
-  }, [lines, productMap, products, globalDiscountPercent, taxMode, priceList.version]);
+  }, [lines, productMap, products, nestingByLine, globalDiscountPercent, taxMode, priceList.version]);
 
   const handleSave = async (isDraft: boolean) => {
     if (!selectedClientId) {
@@ -507,6 +666,8 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           const computed = calculation?.lines[idx];
           const applicableFinishes = getCompatibleFinishes(prod, products);
           const includedFinishesNote = getIncludedFinishesNote(prod);
+          const canNest = supportsNesting(prod);
+          const nestingResult = nestingByLine.get(line.uid) || null;
 
           return (
             <div
@@ -528,6 +689,11 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                             productCode: next.code,
                             rollWidthM: next.nominal_width_m || next.metadata?.roll_width_m || 1.1,
                             overrideUnitPrice: next.base_price,
+                            useNesting: supportsNesting(next) ? line.useNesting : false,
+                            nestingRollWidthM:
+                              next.nominal_width_m || next.metadata?.roll_width_m || 1.5,
+                            nestingSheetWidthM: next.nominal_width_m || 1.22,
+                            nestingSheetHeightM: next.nominal_height_m || 2.44,
                             selectedFinishCodes: filterCompatibleFinishCodes(
                               line.selectedFinishCodes,
                               next,
@@ -576,7 +742,379 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                 </div>
               </div>
 
-              {/* Controles de cantidad y dimensiones */}
+              {/* Switch opcional: Calcular por acomodo (Etiquetas / Piezas) */}
+              {canNest && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateLine(line.uid, {
+                        useNesting: !line.useNesting,
+                        nestingRollWidthM:
+                          prod.nominal_width_m || prod.metadata?.roll_width_m || line.nestingRollWidthM || 1.5,
+                        nestingSheetWidthM: prod.nominal_width_m || line.nestingSheetWidthM || 1.22,
+                        nestingSheetHeightM: prod.nominal_height_m || line.nestingSheetHeightM || 2.44,
+                      })
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      line.useNesting
+                        ? 'bg-[#166534] text-white border-[#166534]'
+                        : 'bg-[#F8FAF8] text-[#166534] border-[#C9DDD0] hover:bg-[#E8F5E9]'
+                    }`}
+                  >
+                    <Grid2x2 className="w-3.5 h-3.5" />
+                    <span>Calcular por acomodo (Etiquetas / Piezas)</span>
+                  </button>
+                  {line.useNesting && prod.billing_unit === 'ml' && (
+                    <select
+                      value={line.linearMode}
+                      onChange={(e) =>
+                        updateLine(line.uid, { linearMode: e.target.value as LinearPricingMode })
+                      }
+                      className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold"
+                      title="Modo de cobro en metros lineales"
+                    >
+                      <option value="FRACTIONAL">Cobro ML fraccional</option>
+                      <option value="CEIL_METER">Cobro metro cerrado ↑</option>
+                    </select>
+                  )}
+                </div>
+              )}
+
+              {/* Panel de acomodo en Rollo (m² / ml) */}
+              {canNest && line.useNesting && (prod.billing_unit === 'm2' || prod.billing_unit === 'ml') && (
+                <div className="p-3.5 rounded-xl bg-[#F4F8F5] border border-[#C9DDD0] flex flex-col gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Forma</label>
+                      <select
+                        value={line.nestingShape}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingShape: e.target.value as NestingShape })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold"
+                      >
+                        <option value="RECTANGULAR">Rectangular</option>
+                        <option value="CIRCULAR">Circular</option>
+                      </select>
+                    </div>
+
+                    {line.nestingShape === 'CIRCULAR' ? (
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] font-bold text-slate-500 uppercase">Diámetro</label>
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="any"
+                          value={line.nestingDiameter}
+                          onChange={(e) =>
+                            updateLine(line.uid, { nestingDiameter: Number(e.target.value) })
+                          }
+                          className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-bold text-slate-500 uppercase">Ancho pza</label>
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            value={line.nestingPieceWidth}
+                            onChange={(e) =>
+                              updateLine(line.uid, { nestingPieceWidth: Number(e.target.value) })
+                            }
+                            className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-bold text-slate-500 uppercase">Alto pza</label>
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            value={line.nestingPieceHeight}
+                            onChange={(e) =>
+                              updateLine(line.uid, { nestingPieceHeight: Number(e.target.value) })
+                            }
+                            className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                          />
+                        </div>
+                      </>
+                    )}
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Unidad</label>
+                      <select
+                        value={line.nestingUnit}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingUnit: e.target.value as LengthUnit })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold"
+                      >
+                        <option value="mm">mm</option>
+                        <option value="cm">cm</option>
+                        <option value="m">m</option>
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Piezas</label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={line.nestingQuantity}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingQuantity: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Sep. (mm)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={line.nestingGapMm}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingGapMm: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Rollo (m)</label>
+                      <input
+                        type="number"
+                        min="0.1"
+                        step="0.01"
+                        value={line.nestingRollWidthM}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingRollWidthM: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Desc. %</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                        value={line.discountPercent}
+                        onChange={(e) =>
+                          updateLine(line.uid, { discountPercent: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={line.nestingAllowRotation}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingAllowRotation: e.target.checked })
+                        }
+                      />
+                      <span>Permitir giro 90°</span>
+                    </label>
+
+                    {nestingResult && nestingResult.ok && nestingResult.mode === 'ROLL' ? (
+                      <div className="px-2.5 py-1 rounded-lg bg-white border border-[#BBF7D0] text-[#166534] font-mono font-bold">
+                        {nestingResult.columns} cols × {nestingResult.rows} filas · Largo:{' '}
+                        {nestingResult.lengthM.toFixed(2)} m · Consumo:{' '}
+                        {nestingResult.consumedAreaM2.toFixed(2)} m² · Aprovechamiento:{' '}
+                        {nestingResult.efficiencyPct.toFixed(1)}% (Desperdicio:{' '}
+                        {nestingResult.wastePct.toFixed(1)}%)
+                        {nestingResult.rotated ? ' · Girado 90°' : ''}
+                      </div>
+                    ) : nestingResult && !nestingResult.ok ? (
+                      <div className="px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700 font-bold flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{nestingResult.error}</span>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+
+              {/* Panel de acomodo en Hoja / Placa (sheet) */}
+              {canNest && line.useNesting && prod.billing_unit === 'sheet' && (
+                <div className="p-3.5 rounded-xl bg-[#F4F8F5] border border-[#C9DDD0] flex flex-col gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Hoja A (m)</label>
+                      <input
+                        type="number"
+                        min="0.05"
+                        step="0.01"
+                        value={line.nestingSheetWidthM}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingSheetWidthM: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Hoja H (m)</label>
+                      <input
+                        type="number"
+                        min="0.05"
+                        step="0.01"
+                        value={line.nestingSheetHeightM}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingSheetHeightM: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Ancho pza</label>
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="any"
+                        value={line.nestingPieceWidth}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingPieceWidth: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Alto pza</label>
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="any"
+                        value={line.nestingPieceHeight}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingPieceHeight: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Unidad</label>
+                      <select
+                        value={line.nestingUnit}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingUnit: e.target.value as LengthUnit })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold"
+                      >
+                        <option value="mm">mm</option>
+                        <option value="cm">cm</option>
+                        <option value="m">m</option>
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Piezas</label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={line.nestingQuantity}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingQuantity: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Sep. (mm)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={line.nestingGapMm}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingGapMm: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">Merma %</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={line.nestingWastePct}
+                        onChange={(e) =>
+                          updateLine(line.uid, { nestingWastePct: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={line.nestingAllowRotation}
+                          onChange={(e) =>
+                            updateLine(line.uid, { nestingAllowRotation: e.target.checked })
+                          }
+                        />
+                        <span>Permitir giro 90°</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-slate-600 font-semibold">
+                        <span>Desc. %:</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.5"
+                          value={line.discountPercent}
+                          onChange={(e) =>
+                            updateLine(line.uid, { discountPercent: Number(e.target.value) })
+                          }
+                          className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg text-[11px] font-mono font-bold"
+                        />
+                      </label>
+                    </div>
+
+                    {nestingResult && nestingResult.ok && nestingResult.mode === 'SHEET' ? (
+                      <div className="px-2.5 py-1 rounded-lg bg-white border border-[#BBF7D0] text-[#166534] font-mono font-bold">
+                        {nestingResult.piecesPerSheet} pzas/hoja · {nestingResult.purchaseSheets} hoja(s) necesaria(s)
+                        {nestingResult.wasteReservePct > 0
+                          ? ` (${nestingResult.netSheets} netas + ${nestingResult.wasteReservePct}% merma)`
+                          : ''}{' '}
+                        · Aprovechamiento: {nestingResult.efficiencyPct.toFixed(1)}%
+                        {nestingResult.rotated ? ' · Girado 90°' : ''}
+                      </div>
+                    ) : nestingResult && !nestingResult.ok ? (
+                      <div className="px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 text-red-700 font-bold flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{nestingResult.error}</span>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              )}
+
+              {/* Controles de cantidad y dimensiones (ocultos cuando el acomodo controla el consumo) */}
+              {!(canNest && line.useNesting) && (
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
                 <div className="flex flex-col gap-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase">
@@ -738,6 +1276,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                   />
                 </div>
               </div>
+              )}
 
               {/* Precio manual / negociado */}
               <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-100 text-xs">
