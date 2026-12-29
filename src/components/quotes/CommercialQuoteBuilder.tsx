@@ -6,14 +6,15 @@ import {
   CheckCircle2,
   Plus,
   Save,
+  Search,
   ShieldAlert,
   Sparkles,
   Tag,
   Trash2,
+  X,
 } from 'lucide-react';
 import { Client, Quote, QuoteItem } from '../../types';
 import {
-  CatalogCategory,
   CatalogProduct,
   CommercialLineInput,
   LengthUnit,
@@ -23,7 +24,13 @@ import {
   PriceSource,
   TaxMode,
 } from '../../types/catalog';
-import { CATEGORY_LABELS, CATALOG_V4_SEED, PRICE_LIST_V4 } from '../../data/catalogV4Seed';
+import { CATALOG_V4_SEED, PRICE_LIST_V4 } from '../../data/catalogV4Seed';
+import {
+  CommercialSectionId,
+  countProductsBySection,
+  filterProductsBySectionAndSearch,
+} from '../../data/commercialSections';
+import { CommercialSectionBar } from '../CommercialSectionBar';
 import { catalogService } from '../../services/catalogService';
 import { quoteService } from '../../services/quoteService';
 import {
@@ -112,7 +119,8 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   const [taxMode, setTaxMode] = useState<TaxMode>('IVA_AGREGADO');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [categoryFilter, setCategoryFilter] = useState<CatalogCategory | 'all'>('all');
+  const [activeSection, setActiveSection] = useState<CommercialSectionId>('all');
+  const [productSearch, setProductSearch] = useState<string>('');
   const [newProductCode, setNewProductCode] = useState<string>('ECO-003');
   const [lines, setLines] = useState<DraftLine[]>(() => {
     const starter = CATALOG_V4_SEED.find((p) => p.code === 'ECO-003') || CATALOG_V4_SEED[0];
@@ -144,13 +152,21 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     return map;
   }, [products]);
 
+  const sectionCounts = useMemo(() => countProductsBySection(products), [products]);
+
   const filteredCatalog = useMemo(
-    () =>
-      categoryFilter === 'all'
-        ? products
-        : products.filter((p) => p.category === categoryFilter),
-    [products, categoryFilter]
+    () => filterProductsBySectionAndSearch(products, activeSection, productSearch),
+    [products, activeSection, productSearch]
   );
+
+  useEffect(() => {
+    if (
+      filteredCatalog.length > 0 &&
+      !filteredCatalog.some((p) => p.code === newProductCode)
+    ) {
+      setNewProductCode(filteredCatalog[0].code);
+    }
+  }, [filteredCatalog, newProductCode]);
 
   const updateLine = (uid: string, patch: Partial<DraftLine>) => {
     setLines((prev) => prev.map((l) => (l.uid === uid ? { ...l, ...patch } : l)));
@@ -172,7 +188,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   };
 
   const handleAddLine = () => {
-    const prod = productMap.get(newProductCode) || filteredCatalog[0] || products[0];
+    const prod = filteredCatalog.find((p) => p.code === newProductCode) || filteredCatalog[0];
     if (!prod) return;
     setLines((prev) => [...prev, makeDefaultLine(prod)]);
   };
@@ -400,52 +416,88 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
         </div>
       </div>
 
-      {/* Selector para agregar nueva partida */}
-      <div className="bg-white rounded-2xl border border-[#DEE4DF] p-4 flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
-        <div className="flex flex-col gap-1 sm:w-52">
-          <label className="text-[10px] font-bold text-slate-500 uppercase">Categoría</label>
-          <select
-            value={categoryFilter}
-            onChange={(e) => {
-              const cat = e.target.value as CatalogCategory | 'all';
-              setCategoryFilter(cat);
-              const first = cat === 'all' ? products[0] : products.find((p) => p.category === cat);
-              if (first) setNewProductCode(first.code);
-            }}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
-          >
-            <option value="all">Todas ({products.length})</option>
-            {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
+      {/* Selector visual por Secciones Comerciales para agregar nueva partida */}
+      <div className="bg-white rounded-2xl border border-[#DEE4DF] p-4 sm:p-5 flex flex-col gap-3.5 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+            Secciones Comerciales
+          </span>
+          <span className="text-[11px] text-slate-400">
+            {filteredCatalog.length} producto{filteredCatalog.length === 1 ? '' : 's'} visible{filteredCatalog.length === 1 ? '' : 's'} · cambiar de sección conserva tus partidas
+          </span>
         </div>
 
-        <div className="flex flex-col gap-1 flex-1">
-          <label className="text-[10px] font-bold text-slate-500 uppercase">Producto del Tarifario v4</label>
-          <select
-            value={newProductCode}
-            onChange={(e) => setNewProductCode(e.target.value)}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
-          >
-            {filteredCatalog.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.code} · {p.name} — ${p.base_price.toFixed(2)}/{getBillingUnitLabel(p.billing_unit)}
-                {p.status !== 'TARIFARIO' ? ` [${p.status}]` : ''}
-              </option>
-            ))}
-          </select>
-        </div>
+        <CommercialSectionBar
+          activeSection={activeSection}
+          counts={sectionCounts}
+          onSelect={(sec) => {
+            setActiveSection(sec);
+            const next = filterProductsBySectionAndSearch(products, sec, productSearch);
+            if (next.length > 0 && !next.some((p) => p.code === newProductCode)) {
+              setNewProductCode(next[0].code);
+            }
+          }}
+        />
 
-        <button
-          type="button"
-          onClick={handleAddLine}
-          className="px-4 py-2 rounded-xl bg-[#0F5132] hover:bg-[#198754] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Agregar partida
-        </button>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 pt-1 border-t border-slate-100">
+          <div className="flex flex-col gap-1 sm:w-64">
+            <label className="text-[10px] font-bold text-slate-500 uppercase">Buscar rápido</label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+                placeholder="Ej. micro, volante, lona..."
+                className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:bg-white focus:border-[#166534]"
+              />
+              {productSearch && (
+                <button
+                  type="button"
+                  onClick={() => setProductSearch('')}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1 flex-1">
+            <label className="text-[10px] font-bold text-slate-500 uppercase">
+              Producto del Tarifario v{priceList.version}
+            </label>
+            <select
+              value={filteredCatalog.some((p) => p.code === newProductCode) ? newProductCode : ''}
+              onChange={(e) => setNewProductCode(e.target.value)}
+              disabled={filteredCatalog.length === 0}
+              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#166534] disabled:opacity-60"
+            >
+              {filteredCatalog.length === 0 ? (
+                <option value="">Sin productos que coincidan con la búsqueda</option>
+              ) : (
+                filteredCatalog.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.code} · {p.name}
+                    {p.metadata?.format_label ? ` (${p.metadata.format_label})` : ''} — $
+                    {p.base_price.toFixed(2)}/{getBillingUnitLabel(p.billing_unit)}
+                    {p.status !== 'TARIFARIO' ? ` [${p.status}]` : ''}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleAddLine}
+            disabled={filteredCatalog.length === 0}
+            className="px-4 py-2 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Plus className="w-4 h-4" /> Agregar partida
+          </button>
+        </div>
       </div>
 
       {/* Partidas */}
