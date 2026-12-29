@@ -257,6 +257,116 @@ export const CATALOG_V4_SEED: CatalogProduct[] = [
   offsetItem('OFF-022', 'Póster 4x0', 2600, '60 x 42 cm'),
   offsetItem('OFF-023', 'Póster 4x0', 4900, '60 x 90 cm'),
   offsetItem('OFF-024', 'Póster 4x0', 5850, '70 x 95 cm'),
+
+  // ---------------------------------------------------------------------------
+  // ESTRUCTURAS Y EVENTOS (Fase 2B - status PROPUESTO)
+  // ---------------------------------------------------------------------------
+  {
+    code: 'EST-001',
+    category: 'estructuras',
+    name: 'Banner Araña 60×160 cm (Estructura + Gráfica lona/vinil)',
+    billing_unit: 'piece',
+    base_price: 450,
+    status: 'PROPUESTO',
+    nominal_width_m: 0.6,
+    nominal_height_m: 1.6,
+    metadata: { package_type: 'COMPLETE', structure_only_price: 250, graphic_included: true },
+  },
+  {
+    code: 'EST-002',
+    category: 'estructuras',
+    name: 'Banner Araña 80×180 cm (Estructura + Gráfica)',
+    billing_unit: 'piece',
+    base_price: 550,
+    status: 'PROPUESTO',
+    nominal_width_m: 0.8,
+    nominal_height_m: 1.8,
+    metadata: { package_type: 'COMPLETE', structure_only_price: 320, graphic_included: true },
+  },
+  {
+    code: 'EST-003',
+    category: 'estructuras',
+    name: 'Roll Up Estándar 85×200 cm (Aluminio + Gráfica + Funda)',
+    billing_unit: 'piece',
+    base_price: 1150,
+    status: 'PROPUESTO',
+    nominal_width_m: 0.85,
+    nominal_height_m: 2.0,
+    metadata: { package_type: 'COMPLETE', structure_only_price: 750, graphic_included: true },
+  },
+  {
+    code: 'EST-004',
+    category: 'estructuras',
+    name: 'Bandera Publicitaria / Pluma 3 m (Asta + Base + Impresión sublimada)',
+    billing_unit: 'piece',
+    base_price: 1850,
+    status: 'PROPUESTO',
+    nominal_height_m: 3.0,
+    metadata: { package_type: 'COMPLETE', structure_only_price: 1100, graphic_included: true },
+  },
+  {
+    code: 'EST-005',
+    category: 'estructuras',
+    name: 'Muro Publicitario / Backwall 2.40×2.40 m (Estructura + Gráfica)',
+    billing_unit: 'piece',
+    base_price: 4800,
+    status: 'PROPUESTO',
+    nominal_width_m: 2.4,
+    nominal_height_m: 2.4,
+    metadata: { package_type: 'COMPLETE', structure_only_price: 2800, graphic_included: true },
+  },
+  {
+    code: 'EST-006',
+    category: 'estructuras',
+    name: 'Carpa Publicitaria 3×3 m (Estructura reforzada + Toldo impreso)',
+    billing_unit: 'piece',
+    base_price: 6500,
+    status: 'PROPUESTO',
+    nominal_width_m: 3.0,
+    nominal_height_m: 3.0,
+    metadata: { package_type: 'COMPLETE', structure_only_price: 3500, graphic_included: true },
+  },
+
+  // ---------------------------------------------------------------------------
+  // PLAYERAS / UNIFORMES (Fase 2B - status PROPUESTO)
+  // ---------------------------------------------------------------------------
+  {
+    code: 'PLA-001',
+    category: 'playeras',
+    name: 'Playera Algodón Cuello Redondo (Yazbek/similar)',
+    billing_unit: 'piece',
+    base_price: 135,
+    status: 'PROPUESTO',
+    metadata: { size_pricing: true, eeg_surcharge: 25, sizes: ['CH', 'M', 'G', 'EG', 'EEG'] },
+  },
+  {
+    code: 'PLA-002',
+    category: 'playeras',
+    name: 'Playera Dry-Fit Deportiva',
+    billing_unit: 'piece',
+    base_price: 155,
+    status: 'PROPUESTO',
+    metadata: { size_pricing: true, eeg_surcharge: 30, sizes: ['CH', 'M', 'G', 'EG', 'EEG'] },
+  },
+  {
+    code: 'PLA-003',
+    category: 'playeras',
+    name: 'Playera Tipo Polo Piqué',
+    billing_unit: 'piece',
+    base_price: 245,
+    status: 'PROPUESTO',
+    metadata: { size_pricing: true, eeg_surcharge: 35, sizes: ['CH', 'M', 'G', 'EG', 'EEG'] },
+  },
+
+  // ---------------------------------------------------------------------------
+  // PROMOCIONALES (Fase 2B - status PROPUESTO)
+  // ---------------------------------------------------------------------------
+  { code: 'PRO-001', category: 'promocionales', name: 'Taza Blanca 11 oz Sublimada', billing_unit: 'piece', base_price: 65, status: 'PROPUESTO' },
+  { code: 'PRO-002', category: 'promocionales', name: 'Termo Metálico 20 oz (Grabado láser o DTF UV)', billing_unit: 'piece', base_price: 220, status: 'PROPUESTO' },
+  { code: 'PRO-003', category: 'promocionales', name: 'Gorra Trucker / Gabardina Personalizada', billing_unit: 'piece', base_price: 120, status: 'PROPUESTO' },
+  { code: 'PRO-004', category: 'promocionales', name: 'Lanyard / Porta gafete Sublimado 2 cm', billing_unit: 'piece', base_price: 35, status: 'PROPUESTO' },
+  { code: 'PRO-005', category: 'promocionales', name: 'Pulsera Tyvek / Tela Impresa', billing_unit: 'piece', base_price: 12, status: 'PROPUESTO' },
+  { code: 'PRO-006', category: 'promocionales', name: 'Pluma Promocional Impresa', billing_unit: 'piece', base_price: 18, status: 'PROPUESTO' },
 ];
 
 export const CATEGORY_LABELS: Record<string, string> = {
@@ -267,4 +377,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   digital_laser: 'Digital Láser (hoja)',
   acabados: 'Acabados',
   offset: 'Offset (por millar)',
+  estructuras: 'Estructuras y Eventos',
+  playeras: 'Playeras / Uniformes',
+  promocionales: 'Promocionales',
 };

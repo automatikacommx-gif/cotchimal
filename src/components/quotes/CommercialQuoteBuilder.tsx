@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Client, Quote, QuoteItem } from '../../types';
 import {
+  ApparelSizeBreakdown,
   CatalogProduct,
   CommercialLineInput,
   LengthUnit,
@@ -23,6 +24,7 @@ import {
   M2PricingMethod,
   PriceList,
   PriceSource,
+  StructurePackageMode,
   TaxMode,
 } from '../../types/catalog';
 import { CATALOG_V4_SEED, PRICE_LIST_V4 } from '../../data/catalogV4Seed';
@@ -35,11 +37,17 @@ import { CommercialSectionBar } from '../CommercialSectionBar';
 import { catalogService } from '../../services/catalogService';
 import { quoteService } from '../../services/quoteService';
 import {
+  APPAREL_SIZES_ORDER,
   calculateCommercialQuote,
   filterCompatibleFinishCodes,
+  formatApparelBreakdownLabel,
   getBillingUnitLabel,
   getCompatibleFinishes,
   getIncludedFinishesNote,
+  getStructureModeLabel,
+  isApparelProduct,
+  isPromoProduct,
+  isStructureProduct,
   normalizeToMeters,
   PricingValidationError,
 } from '../../engine/commercialPricingEngine';
@@ -84,7 +92,20 @@ interface DraftLine {
   nestingSheetHeightM: number;
   nestingAllowRotation: boolean;
   nestingWastePct: number;
+  // Fase 2B: Estructuras, Playeras por talla y Promocionales
+  structureMode: StructurePackageMode;
+  apparelSizes: ApparelSizeBreakdown;
+  apparelPersonalizationLabel: string;
+  apparelPersonalizationPrice: number;
+  promoTechnique: string;
 }
+
+const APPAREL_PERSONALIZATION_PRESETS: Array<{ label: string; price: number }> = [
+  { label: 'Sin impresión', price: 0 },
+  { label: 'DTF Frente o Espalda', price: 45 },
+  { label: 'DTF Frente y Espalda', price: 80 },
+  { label: 'Bordado', price: 65 },
+];
 
 interface CommercialQuoteBuilderProps {
   clients: Client[];
@@ -127,6 +148,11 @@ const makeDefaultLine = (product: CatalogProduct): DraftLine => ({
   nestingSheetHeightM: product.nominal_height_m || 2.44,
   nestingAllowRotation: true,
   nestingWastePct: 0,
+  structureMode: product.metadata?.package_type || 'COMPLETE',
+  apparelSizes: { CH: 0, M: 10, G: 0, EG: 0, EEG: 0 },
+  apparelPersonalizationLabel: 'Sin impresión',
+  apparelPersonalizationPrice: 0,
+  promoTechnique: '',
 });
 
 const supportsNesting = (product: CatalogProduct): boolean =>
@@ -374,6 +400,12 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           }
         }
 
+        const structureMode: StructurePackageMode | undefined = isStructureProduct(product)
+          ? line.structureMode
+          : undefined;
+        const apparelActive = isApparelProduct(product);
+        const promoActive = isPromoProduct(product);
+
         return {
           id: line.uid,
           product,
@@ -392,6 +424,15 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           price_source: line.useOverridePrice ? line.priceSource : 'TARIFARIO',
           discount_percent: line.discountPercent,
           notes: line.notes,
+          structure_mode: structureMode,
+          apparel_sizes: apparelActive ? line.apparelSizes : undefined,
+          apparel_personalization: apparelActive
+            ? {
+                label: line.apparelPersonalizationLabel,
+                unit_price: line.apparelPersonalizationPrice,
+              }
+            : undefined,
+          promo_technique: promoActive ? line.promoTechnique : undefined,
         };
       });
 
@@ -436,6 +477,11 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
       subtotal: l.subtotal,
       substrate_finishing: [
         l.price_source !== 'TARIFARIO' ? `Precio ${l.price_source}` : `Tarifario v${priceList.version}`,
+        l.snapshot.structure_mode ? getStructureModeLabel(l.snapshot.structure_mode) : '',
+        l.snapshot.apparel_breakdown
+          ? formatApparelBreakdownLabel(l.snapshot.apparel_breakdown)
+          : '',
+        l.snapshot.promo_technique || '',
         l.finishes_applied.length > 0
           ? `Acabados: ${l.finishes_applied.map((f) => f.name).join(', ')}`
           : '',
@@ -668,6 +714,15 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           const includedFinishesNote = getIncludedFinishesNote(prod);
           const canNest = supportsNesting(prod);
           const nestingResult = nestingByLine.get(line.uid) || null;
+          const isStructure = isStructureProduct(prod);
+          const isApparel = isApparelProduct(prod);
+          const isPromo = isPromoProduct(prod);
+          const structureEffectiveBase =
+            isStructure &&
+            line.structureMode === 'STRUCTURE_ONLY' &&
+            prod.metadata?.structure_only_price !== undefined
+              ? Number(prod.metadata.structure_only_price)
+              : prod.base_price;
 
           return (
             <div
@@ -694,6 +749,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                               next.nominal_width_m || next.metadata?.roll_width_m || 1.5,
                             nestingSheetWidthM: next.nominal_width_m || 1.22,
                             nestingSheetHeightM: next.nominal_height_m || 2.44,
+                            structureMode: next.metadata?.package_type || 'COMPLETE',
                             selectedFinishCodes: filterCompatibleFinishCodes(
                               line.selectedFinishCodes,
                               next,
@@ -1113,8 +1169,172 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                 </div>
               )}
 
-              {/* Controles de cantidad y dimensiones (ocultos cuando el acomodo controla el consumo) */}
-              {!(canNest && line.useNesting) && (
+              {/* Estructuras y Paquetes (EST-*): Paquete completo vs Solo estructura */}
+              {isStructure && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateLine(line.uid, {
+                          structureMode: 'COMPLETE',
+                          overrideUnitPrice: prod.base_price,
+                        })
+                      }
+                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                        line.structureMode === 'COMPLETE'
+                          ? 'bg-[#166534] text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Paquete completo (Estructura + Gráfica) · ${prod.base_price.toFixed(2)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateLine(line.uid, {
+                          structureMode: 'STRUCTURE_ONLY',
+                          overrideUnitPrice:
+                            prod.metadata?.structure_only_price !== undefined
+                              ? Number(prod.metadata.structure_only_price)
+                              : prod.base_price,
+                        })
+                      }
+                      className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                        line.structureMode === 'STRUCTURE_ONLY'
+                          ? 'bg-[#166534] text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Solo estructura · $
+                      {Number(prod.metadata?.structure_only_price ?? prod.base_price).toFixed(2)}
+                    </button>
+                  </div>
+                  {line.structureMode === 'COMPLETE' && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-100 text-[11px] font-semibold">
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                      Incluye gráfica impresa
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Captura por Tallas y Personalización en Playeras (PLA-*) */}
+              {isApparel && (
+                <div className="p-3.5 rounded-xl bg-[#F4F8F5] border border-[#C9DDD0] flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold text-[#166534] uppercase tracking-wider">
+                      Captura por Tallas (Recargo EEG: +${Number(prod.metadata?.eeg_surcharge ?? 0).toFixed(2)}/pza)
+                    </span>
+                    <span className="text-[11px] font-mono font-bold text-[#0F5132]">
+                      {(() => {
+                        const qtyStd =
+                          line.apparelSizes.CH +
+                          line.apparelSizes.M +
+                          line.apparelSizes.G +
+                          line.apparelSizes.EG;
+                        const qtyEeg = line.apparelSizes.EEG;
+                        return `${qtyStd} est. + ${qtyEeg} EEG = ${qtyStd + qtyEeg} pzas`;
+                      })()}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {APPAREL_SIZES_ORDER.map((size) => (
+                      <div key={size} className="flex flex-col gap-1">
+                        <label className="text-[10px] font-bold text-slate-600 uppercase text-center">
+                          {size}
+                          {size === 'EEG' && (
+                            <span className="ml-1 text-amber-700">
+                              (+${Number(prod.metadata?.eeg_surcharge ?? 0)})
+                            </span>
+                          )}
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={line.apparelSizes[size]}
+                          onChange={(e) =>
+                            updateLine(line.uid, {
+                              apparelSizes: {
+                                ...line.apparelSizes,
+                                [size]: Math.max(0, Number(e.target.value) || 0),
+                              },
+                            })
+                          }
+                          className={`px-2 py-1.5 bg-white border rounded-lg text-xs font-mono font-bold text-center ${
+                            size === 'EEG' ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'
+                          }`}
+                        />
+                      </div>
+                    ))}
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase text-center">
+                        Desc. %
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                        value={line.discountPercent}
+                        onChange={(e) =>
+                          updateLine(line.uid, { discountPercent: Number(e.target.value) })
+                        }
+                        className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold text-center"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-end gap-2.5 pt-1 border-t border-[#DDE8E0]">
+                    <div className="flex flex-col gap-1 flex-1 min-w-[180px]">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">
+                        Personalización por pieza
+                      </label>
+                      <select
+                        value={line.apparelPersonalizationLabel}
+                        onChange={(e) => {
+                          const preset = APPAREL_PERSONALIZATION_PRESETS.find(
+                            (p) => p.label === e.target.value
+                          );
+                          updateLine(line.uid, {
+                            apparelPersonalizationLabel: e.target.value,
+                            apparelPersonalizationPrice: preset ? preset.price : 0,
+                          });
+                        }}
+                        className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold"
+                      >
+                        {APPAREL_PERSONALIZATION_PRESETS.map((preset) => (
+                          <option key={preset.label} value={preset.label}>
+                            {preset.label} (+${preset.price})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1 w-28">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase">
+                        +$ / pieza
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={line.apparelPersonalizationPrice}
+                        onChange={(e) =>
+                          updateLine(line.uid, {
+                            apparelPersonalizationPrice: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
+                        className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Controles de cantidad y dimensiones (ocultos cuando el acomodo o las tallas controlan la cantidad) */}
+              {!(canNest && line.useNesting) && !isApparel && (
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
                 <div className="flex flex-col gap-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase">
@@ -1261,6 +1481,21 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                   </>
                 )}
 
+                {isPromo && (
+                  <div className="flex flex-col gap-1 col-span-2 sm:col-span-2 lg:col-span-3">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">
+                      Técnica / Nota (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={line.promoTechnique}
+                      onChange={(e) => updateLine(line.uid, { promoTechnique: e.target.value })}
+                      placeholder="Ej. Sublimación, Grabado láser, DTF UV..."
+                      className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                    />
+                  </div>
+                )}
+
                 <div className="flex flex-col gap-1">
                   <label className="text-[10px] font-bold text-slate-500 uppercase">Desc. %</label>
                   <input
@@ -1287,7 +1522,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                     onChange={(e) =>
                       updateLine(line.uid, {
                         useOverridePrice: e.target.checked,
-                        overrideUnitPrice: prod.base_price,
+                        overrideUnitPrice: structureEffectiveBase,
                       })
                     }
                   />

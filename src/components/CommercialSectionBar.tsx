@@ -2,12 +2,15 @@ import React from 'react';
 import {
   FileStack,
   Flag,
+  Gift,
   Layers,
   LayoutGrid,
   Printer,
   Scissors,
   Shirt,
   Signpost,
+  Sparkles,
+  Tent,
 } from 'lucide-react';
 import {
   COMMERCIAL_SECTIONS,
@@ -25,9 +28,12 @@ const SECTION_ICONS: Record<CommercialSectionId, React.ComponentType<{ className
   lonas: Flag,
   viniles: Layers,
   rigidos: Signpost,
-  dtf_textil: Shirt,
+  dtf_textil: Sparkles,
   digital_laser: Printer,
   offset: FileStack,
+  estructuras: Tent,
+  playeras: Shirt,
+  promocionales: Gift,
   acabados_otros: Scissors,
 };
 

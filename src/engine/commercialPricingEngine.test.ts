@@ -406,3 +406,81 @@ test('Filtrado de acabados compatibles por categoría, sin duplicado ECO-009 y s
     ['ACA-003', 'ACA-004']
   );
 });
+
+test('Fase 2B: Playeras mixtas por talla (CH/M + EEG con recargo y DTF Frente) con ROUND_HALF_UP', () => {
+  const pla = byCode('PLA-001'); // $135 base, +$25 EEG
+  const result = calculateCommercialQuote({
+    tax_mode: 'IVA_AGREGADO',
+    tax_rate: 0.16,
+    lines: [
+      {
+        product: pla,
+        quantity: 1, // Ignorado cuando se pasa apparel_sizes
+        apparel_sizes: { CH: 10, M: 10, G: 0, EG: 0, EEG: 2 },
+        apparel_personalization: { label: 'DTF Frente o Espalda', unit_price: 45 },
+      },
+    ],
+  });
+
+  // 20 est. * (135 + 45) = 3600.00
+  // 2 EEG * (135 + 25 + 45) = 410.00
+  // Subtotal = 4010.00, IVA 16% = 641.60, Total = 4651.60
+  const line = result.lines[0];
+  assert.equal(line.quantity, 22);
+  assert.equal(line.unit_price, 182.27); // ROUND_HALF_UP(4010 / 22, 2)
+  assert.equal(result.subtotal, 4010.0);
+  assert.equal(result.tax_amount, 641.6);
+  assert.equal(result.total, 4651.6);
+  assert.equal(line.snapshot.apparel_breakdown?.qty_standard, 20);
+  assert.equal(line.snapshot.apparel_breakdown?.qty_eeg, 2);
+  assert.equal(line.snapshot.apparel_breakdown?.total_qty, 22);
+  assert.equal(line.snapshot.apparel_breakdown?.personalization?.unit_price, 45);
+});
+
+test('Fase 2B: Estructura en modo Paquete completo vs Solo estructura', () => {
+  const est = byCode('EST-003'); // Roll Up $1,150 completo / $750 solo estructura
+  const complete = calculateCommercialLine({
+    product: est,
+    quantity: 2,
+    structure_mode: 'COMPLETE',
+  });
+  const onlyStructure = calculateCommercialLine({
+    product: est,
+    quantity: 2,
+    structure_mode: 'STRUCTURE_ONLY',
+  });
+
+  assert.equal(complete.unit_price, 1150);
+  assert.equal(complete.subtotal, 2300);
+  assert.equal(complete.snapshot.structure_mode, 'COMPLETE');
+  assert.equal(complete.price_source, 'TARIFARIO');
+
+  assert.equal(onlyStructure.unit_price, 750);
+  assert.equal(onlyStructure.subtotal, 1500);
+  assert.equal(onlyStructure.snapshot.structure_mode, 'STRUCTURE_ONLY');
+  assert.equal(onlyStructure.price_source, 'TARIFARIO');
+});
+
+test('Fase 2B: Promocionales con descuento por volumen e IVA 16%', () => {
+  const termo = byCode('PRO-002'); // Termo Metálico $220
+  const result = calculateCommercialQuote({
+    tax_mode: 'IVA_AGREGADO',
+    tax_rate: 0.16,
+    lines: [
+      {
+        product: termo,
+        quantity: 50,
+        discount_percent: 10,
+        promo_technique: 'Grabado láser',
+      },
+    ],
+  });
+
+  // Bruto: 50 * 220 = 11,000.00 | Desc 10%: 1,100.00 | Subtotal: 9,900.00 | IVA 16%: 1,584.00 | Total: 11,484.00
+  assert.equal(result.subtotal_before_discount, 11000.0);
+  assert.equal(result.discount_total, 1100.0);
+  assert.equal(result.subtotal, 9900.0);
+  assert.equal(result.tax_amount, 1584.0);
+  assert.equal(result.total, 11484.0);
+  assert.equal(result.lines[0].snapshot.promo_technique, 'Grabado láser');
+});

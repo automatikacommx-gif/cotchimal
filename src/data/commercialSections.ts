@@ -7,6 +7,9 @@ export type CommercialSectionKey =
   | 'dtf_textil'
   | 'digital_laser'
   | 'offset'
+  | 'estructuras'
+  | 'playeras'
+  | 'promocionales'
   | 'acabados_otros';
 
 export type CommercialSectionId = 'all' | CommercialSectionKey;
@@ -24,6 +27,9 @@ export const COMMERCIAL_SECTIONS: CommercialSectionMeta[] = [
   { id: 'dtf_textil', label: 'DTF y Textil' },
   { id: 'digital_laser', label: 'Digital Láser' },
   { id: 'offset', label: 'Offset (Millar)' },
+  { id: 'estructuras', label: 'Estructuras y Eventos' },
+  { id: 'playeras', label: 'Playeras / Uniformes' },
+  { id: 'promocionales', label: 'Promocionales' },
   { id: 'acabados_otros', label: 'Acabados / Otros' },
 ];
 
@@ -93,16 +99,15 @@ export function getCommercialSection(
   if (VINILES_CODES.has(code)) return 'viniles';
   if (LONAS_CODES.has(code)) return 'lonas';
 
-  // 2. Regla por nombre para futuras lonas
-  if (name.includes('lona')) return 'lonas';
-
-  // 3. Familias por categoría o prefijo de código
-  if (
-    product.category === 'rigidos' ||
-    code.startsWith('RIG-') ||
-    /señal|senal|r[ií]gido/.test(name)
-  ) {
-    return 'rigidos';
+  // 2. Familias por categoría o prefijo de código (antes de heurísticas por nombre)
+  if (product.category === 'estructuras' || code.startsWith('EST-')) {
+    return 'estructuras';
+  }
+  if (product.category === 'playeras' || code.startsWith('PLA-')) {
+    return 'playeras';
+  }
+  if (product.category === 'promocionales' || code.startsWith('PRO-')) {
+    return 'promocionales';
   }
   if (product.category === 'digital_laser' || code.startsWith('DIG-')) {
     return 'digital_laser';
@@ -113,6 +118,16 @@ export function getCommercialSection(
   if (product.category === 'acabados' || code.startsWith('ACA-')) {
     return 'acabados_otros';
   }
+  if (
+    product.category === 'rigidos' ||
+    code.startsWith('RIG-') ||
+    /señal|senal|r[ií]gido/.test(name)
+  ) {
+    return 'rigidos';
+  }
+
+  // 3. Regla por nombre para futuras lonas
+  if (name.includes('lona')) return 'lonas';
 
   // 4. Fallback para cualquier producto nuevo creado desde el editor
   return 'acabados_otros';
@@ -129,6 +144,9 @@ export function countProductsBySection(
     dtf_textil: 0,
     digital_laser: 0,
     offset: 0,
+    estructuras: 0,
+    playeras: 0,
+    promocionales: 0,
     acabados_otros: 0,
   };
   for (const product of products) {

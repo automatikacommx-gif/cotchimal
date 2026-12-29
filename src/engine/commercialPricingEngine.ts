@@ -1,4 +1,6 @@
 import {
+  ApparelBreakdownSnapshot,
+  ApparelSizeBreakdown,
   BillingUnit,
   CatalogProduct,
   CommercialLineInput,
@@ -9,6 +11,7 @@ import {
   LengthUnit,
   LineFinishInput,
   PriceSource,
+  StructurePackageMode,
   TaxMode,
 } from '../types/catalog';
 
@@ -236,6 +239,49 @@ function validateDiscount(discountPercent: number | undefined, label: string): n
   return discountPercent;
 }
 
+export const APPAREL_SIZES_ORDER = ['CH', 'M', 'G', 'EG', 'EEG'] as const;
+
+export function getStructureModeLabel(mode?: StructurePackageMode | null): string {
+  if (mode === 'STRUCTURE_ONLY') return 'Solo estructura';
+  return 'Paquete completo (Estructura + Gráfica)';
+}
+
+export function formatApparelBreakdownLabel(
+  breakdown?: ApparelBreakdownSnapshot | null
+): string {
+  if (!breakdown) return '';
+  const sizeParts = APPAREL_SIZES_ORDER.filter((size) => (breakdown.sizes?.[size] || 0) > 0).map(
+    (size) => `${size}: ${breakdown.sizes[size]}`
+  );
+  const parts: string[] = [];
+  if (sizeParts.length > 0) {
+    parts.push(`Tallas: ${sizeParts.join(', ')}`);
+  }
+  const pers = breakdown.personalization;
+  if (pers && pers.label && (pers.unit_price > 0 || !/sin impresi/i.test(pers.label))) {
+    parts.push(pers.label);
+  }
+  return parts.join(' · ');
+}
+
+export function isStructureProduct(product: Pick<CatalogProduct, 'code' | 'category'>): boolean {
+  return product.category === 'estructuras' || (product.code || '').toUpperCase().startsWith('EST-');
+}
+
+export function isApparelProduct(
+  product: Pick<CatalogProduct, 'code' | 'category' | 'metadata'>
+): boolean {
+  return (
+    product.category === 'playeras' ||
+    (product.code || '').toUpperCase().startsWith('PLA-') ||
+    Boolean(product.metadata?.size_pricing)
+  );
+}
+
+export function isPromoProduct(product: Pick<CatalogProduct, 'code' | 'category'>): boolean {
+  return product.category === 'promocionales' || (product.code || '').toUpperCase().startsWith('PRO-');
+}
+
 /**
  * Calcula una partida individual según las reglas del Tarifario Comercial v4.
  */
@@ -249,9 +295,64 @@ export function calculateCommercialLine(
   if (!product || !product.code) {
     throw new PricingValidationError('Producto inválido o sin código de catálogo.');
   }
-  if (!Number.isFinite(input.quantity) || input.quantity <= 0) {
+
+  // Playeras por talla (Fase 2B)
+  let apparelBreakdown: ApparelBreakdownSnapshot | undefined;
+  let effectiveInputQuantity = input.quantity;
+  if (input.apparel_sizes) {
+    const normalizedSizes: ApparelSizeBreakdown = {
+      CH: Number(input.apparel_sizes.CH ?? 0),
+      M: Number(input.apparel_sizes.M ?? 0),
+      G: Number(input.apparel_sizes.G ?? 0),
+      EG: Number(input.apparel_sizes.EG ?? 0),
+      EEG: Number(input.apparel_sizes.EEG ?? 0),
+    };
+    for (const sizeKey of APPAREL_SIZES_ORDER) {
+      const val = normalizedSizes[sizeKey];
+      if (!Number.isFinite(val) || val < 0) {
+        throw new PricingValidationError(
+          `Cantidad inválida en talla ${sizeKey} para ${product.code} (${val}).`
+        );
+      }
+    }
+    const qtyStandard =
+      normalizedSizes.CH + normalizedSizes.M + normalizedSizes.G + normalizedSizes.EG;
+    const qtyEEG = normalizedSizes.EEG;
+    const totalQty = qtyStandard + qtyEEG;
+    if (totalQty <= 0) {
+      throw new PricingValidationError(
+        `Captura al menos 1 pieza en las tallas para ${product.code}.`
+      );
+    }
+    const eegSurcharge = Number(product.metadata?.eeg_surcharge ?? 0);
+    if (!Number.isFinite(eegSurcharge) || eegSurcharge < 0) {
+      throw new PricingValidationError(`Recargo EEG inválido para ${product.code}.`);
+    }
+    const personalization = input.apparel_personalization
+      ? {
+          label: input.apparel_personalization.label.trim() || 'Personalización',
+          unit_price: Number(input.apparel_personalization.unit_price ?? 0),
+        }
+      : null;
+    if (personalization && (!Number.isFinite(personalization.unit_price) || personalization.unit_price < 0)) {
+      throw new PricingValidationError(
+        `Costo de personalización inválido para ${product.code}.`
+      );
+    }
+    apparelBreakdown = {
+      sizes: normalizedSizes,
+      qty_standard: qtyStandard,
+      qty_eeg: qtyEEG,
+      total_qty: totalQty,
+      eeg_surcharge: eegSurcharge,
+      personalization,
+    };
+    effectiveInputQuantity = totalQty;
+  }
+
+  if (!Number.isFinite(effectiveInputQuantity) || effectiveInputQuantity <= 0) {
     throw new PricingValidationError(
-      `Cantidad inválida para ${product.code} (${input.quantity}). Debe ser mayor a 0.`
+      `Cantidad inválida para ${product.code} (${effectiveInputQuantity}). Debe ser mayor a 0.`
     );
   }
   if (input.override_unit_price !== undefined) {
@@ -282,8 +383,20 @@ export function calculateCommercialLine(
     normalizeToMeters(input.height, dimUnit);
   }
 
+  // Estructuras: Paquete completo vs Solo estructura (Fase 2B)
+  const structureMode: StructurePackageMode | undefined = isStructureProduct(product)
+    ? input.structure_mode || product.metadata?.package_type || 'COMPLETE'
+    : undefined;
+
+  const structureBasePrice =
+    structureMode === 'STRUCTURE_ONLY' &&
+    product.metadata?.structure_only_price !== undefined &&
+    product.metadata?.structure_only_price !== null
+      ? Number(product.metadata.structure_only_price)
+      : product.base_price;
+
   const hasOverride = input.override_unit_price !== undefined;
-  const appliedUnitPrice = hasOverride ? input.override_unit_price! : product.base_price;
+  const appliedUnitPrice = hasOverride ? input.override_unit_price! : structureBasePrice;
   const priceSource: PriceSource = hasOverride
     ? input.price_source && input.price_source !== 'TARIFARIO'
       ? input.price_source
@@ -321,7 +434,7 @@ export function calculateCommercialLine(
 
   // Cálculo de unidades cobrables (sin redondear m² a enteros)
   let billableUnitsPerPiece = 1;
-  let billableUnitsTotal = input.quantity;
+  let billableUnitsTotal = effectiveInputQuantity;
   let pricingMethod = input.pricing_method;
   let linearMode = input.linear_mode;
   let rollWidthM: number | null =
@@ -403,12 +516,27 @@ export function calculateCommercialLine(
   } else {
     // sheet, piece, thousand, lot
     billableUnitsPerPiece = 1;
-    billableUnitsTotal = input.quantity;
+    billableUnitsTotal = effectiveInputQuantity;
   }
 
   // Subtotales y redondeo consistente por partida (ROUND_HALF_UP a 2 decimales)
-  const rawSubtotal = billableUnitsTotal * effectiveUnitPrice;
-  const lineSubtotalBeforeDiscount = roundHalfUp(rawSubtotal, 2);
+  let lineSubtotalBeforeDiscount = 0;
+  let effectiveUnitPriceForDisplay = effectiveUnitPrice;
+
+  if (apparelBreakdown) {
+    const persUnit = apparelBreakdown.personalization?.unit_price ?? 0;
+    const standardSubtotal = apparelBreakdown.qty_standard * (appliedUnitPrice + persUnit);
+    const eegSubtotal =
+      apparelBreakdown.qty_eeg * (appliedUnitPrice + apparelBreakdown.eeg_surcharge + persUnit);
+    lineSubtotalBeforeDiscount = roundHalfUp(standardSubtotal + eegSubtotal, 2);
+    effectiveUnitPriceForDisplay = roundHalfUp(
+      lineSubtotalBeforeDiscount / apparelBreakdown.total_qty,
+      4
+    );
+  } else {
+    const rawSubtotal = billableUnitsTotal * effectiveUnitPrice;
+    lineSubtotalBeforeDiscount = roundHalfUp(rawSubtotal, 2);
+  }
   const lineDiscountAmount = roundHalfUp(lineSubtotalBeforeDiscount * (discountPercent / 100), 2);
   const lineSubtotal = roundHalfUp(lineSubtotalBeforeDiscount - lineDiscountAmount, 2);
 
@@ -419,6 +547,7 @@ export function calculateCommercialLine(
   const displayQty = roundHalfUp(billableUnitsTotal, 4);
   const unitLabel = getBillingUnitLabel(product.billing_unit);
 
+  const promoTechnique = input.promo_technique?.trim() || undefined;
   const finishesSummary =
     finishesApplied.length > 0
       ? ` + ${finishesApplied.map((f) => f.name).join(' + ')}`
@@ -426,7 +555,7 @@ export function calculateCommercialLine(
 
   const dimsLabel = dimensionsM
     ? ` (${roundHalfUp(dimensionsM.width_m, 2)}×${roundHalfUp(dimensionsM.height_m, 2)} m${
-        input.quantity > 1 ? ` × ${input.quantity} pzas` : ''
+        effectiveInputQuantity > 1 ? ` × ${effectiveInputQuantity} pzas` : ''
       }${
         pricingMethod === 'ROLL_CONSUMPTION' && rollWidthM
           ? ` · rollo ${rollWidthM} m`
@@ -442,10 +571,10 @@ export function calculateCommercialLine(
     product_name: product.name,
     category: product.category,
     billing_unit: product.billing_unit,
-    catalog_base_price: product.base_price,
+    catalog_base_price: structureBasePrice,
     applied_unit_price: appliedUnitPrice,
     finishes_unit_total: roundHalfUp(finishesUnitTotal, 4),
-    effective_unit_price: roundHalfUp(effectiveUnitPrice, 2),
+    effective_unit_price: roundHalfUp(effectiveUnitPriceForDisplay, 2),
     price_source: priceSource,
     pricing_method: product.billing_unit === 'm2' ? pricingMethod : undefined,
     linear_mode: product.billing_unit === 'ml' ? linearMode : undefined,
@@ -453,7 +582,7 @@ export function calculateCommercialLine(
     roll_width_m: rollWidthM,
     billable_units_per_piece: roundHalfUp(billableUnitsPerPiece, 4),
     billable_units_total: displayQty,
-    quantity: input.quantity,
+    quantity: effectiveInputQuantity,
     finishes_applied: finishesApplied,
     finishes_skipped: finishesSkipped,
     discount_percent: discountPercent,
@@ -462,6 +591,9 @@ export function calculateCommercialLine(
     line_subtotal: lineSubtotal,
     warnings,
     nesting: input.nesting ?? undefined,
+    structure_mode: structureMode,
+    apparel_breakdown: apparelBreakdown,
+    promo_technique: promoTechnique,
     computed_at: new Date().toISOString(),
   };
 
@@ -471,7 +603,7 @@ export function calculateCommercialLine(
     description,
     quantity: displayQty,
     unit: unitLabel,
-    unit_price: roundHalfUp(effectiveUnitPrice, 2),
+    unit_price: roundHalfUp(effectiveUnitPriceForDisplay, 2),
     subtotal: lineSubtotal,
     discount_amount: lineDiscountAmount,
     price_source: priceSource,

@@ -10,6 +10,7 @@ import {
   generateQuotePdfBytes,
   getCleanItemSubtitle,
   getCleanObservations,
+  getQuoteItemDetailLine,
   sanitizePdfText,
 } from './quotePdfService';
 
@@ -145,4 +146,61 @@ test('5. buildQuoteWhatsAppUrl prellena lada 52 y mensaje ejecutivo', () => {
     })
   );
   assert.match(noPhoneUrl, /^https:\/\/wa\.me\/\?text=/);
+});
+
+test('6. getQuoteItemDetailLine y WhatsApp muestran tallas de playeras y modalidad de estructuras', () => {
+  const apparelDetail = getQuoteItemDetailLine({
+    description: 'PLA-001 · Playera Algodón',
+    quantity: 32,
+    unit: 'Pza',
+    unit_price: 181.56,
+    subtotal: 5810,
+    pricing_snapshot: {
+      apparel_breakdown: {
+        sizes: { CH: 5, M: 10, G: 10, EG: 5, EEG: 2 },
+        qty_standard: 30,
+        qty_eeg: 2,
+        total_qty: 32,
+        eeg_surcharge: 25,
+        personalization: { label: 'DTF Frente', unit_price: 45 },
+      },
+    },
+  });
+  assert.equal(apparelDetail, 'Tallas: CH: 5, M: 10, G: 10, EG: 5, EEG: 2 · DTF Frente');
+
+  const structureDetail = getQuoteItemDetailLine({
+    description: 'EST-003 · Roll Up Estándar',
+    quantity: 1,
+    unit: 'Pza',
+    unit_price: 750,
+    subtotal: 750,
+    pricing_snapshot: { structure_mode: 'STRUCTURE_ONLY' },
+  });
+  assert.equal(structureDetail, 'Solo estructura');
+
+  const wa = buildQuoteWhatsAppUrl(
+    makeSampleQuote({
+      items: [
+        {
+          description: 'PLA-001 · Playera Algodón',
+          quantity: 32,
+          unit: 'Pza',
+          unit_price: 181.56,
+          subtotal: 5810,
+          pricing_snapshot: {
+            apparel_breakdown: {
+              sizes: { CH: 5, M: 10, G: 10, EG: 5, EEG: 2 },
+              qty_standard: 30,
+              qty_eeg: 2,
+              total_qty: 32,
+              eeg_surcharge: 25,
+              personalization: { label: 'DTF Frente', unit_price: 45 },
+            },
+          },
+        },
+      ],
+    })
+  );
+  const decoded = decodeURIComponent(wa.split('?text=')[1]);
+  assert.match(decoded, /Tallas: CH: 5, M: 10, G: 10, EG: 5, EEG: 2/);
 });

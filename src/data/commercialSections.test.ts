@@ -7,15 +7,19 @@ import {
   getCommercialSection,
 } from './commercialSections';
 
-test('1. Todos los 80 productos v4 se agrupan en sus Secciones Comerciales exactas', () => {
+test('1. Todos los 95 productos v4 se agrupan en sus Secciones Comerciales exactas', () => {
   const counts = countProductsBySection(CATALOG_V4_SEED);
   assert.equal(counts.all, CATALOG_V4_SEED.length);
+  assert.equal(counts.all, 95);
   assert.equal(counts.lonas, 6);
   assert.equal(counts.viniles, 19);
   assert.equal(counts.rigidos, 9);
   assert.equal(counts.dtf_textil, 4);
   assert.equal(counts.digital_laser, 10);
   assert.equal(counts.offset, 24);
+  assert.equal(counts.estructuras, 6);
+  assert.equal(counts.playeras, 3);
+  assert.equal(counts.promocionales, 6);
   assert.equal(counts.acabados_otros, 8);
 
   const sum =
@@ -25,6 +29,9 @@ test('1. Todos los 80 productos v4 se agrupan en sus Secciones Comerciales exact
     counts.dtf_textil +
     counts.digital_laser +
     counts.offset +
+    counts.estructuras +
+    counts.playeras +
+    counts.promocionales +
     counts.acabados_otros;
   assert.equal(sum, counts.all);
 
@@ -37,6 +44,9 @@ test('1. Todos los 80 productos v4 se agrupan en sus Secciones Comerciales exact
   assert.equal(getCommercialSection({ code: 'UV-004', name: 'Vinil textil UV', category: 'uv' }), 'dtf_textil');
   assert.equal(getCommercialSection({ code: 'ECO-009', name: 'Laminado', category: 'ecosolvente' }), 'acabados_otros');
   assert.equal(getCommercialSection({ code: 'ACA-006', name: 'Laminado vinil', category: 'acabados' }), 'acabados_otros');
+  assert.equal(getCommercialSection({ code: 'EST-003', name: 'Roll Up Estándar', category: 'estructuras' }), 'estructuras');
+  assert.equal(getCommercialSection({ code: 'PLA-001', name: 'Playera Algodón', category: 'playeras' }), 'playeras');
+  assert.equal(getCommercialSection({ code: 'PRO-002', name: 'Termo Metálico', category: 'promocionales' }), 'promocionales');
 });
 
 test('2. Productos nuevos se clasifican por nombre ("Lona" / rígido) o caen en Acabados / Otros', () => {

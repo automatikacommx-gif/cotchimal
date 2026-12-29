@@ -1,5 +1,9 @@
 import { PDFDocument, PDFFont, PDFPage, rgb, StandardFonts } from 'pdf-lib';
-import { Quote } from '../types';
+import { Quote, QuoteItem } from '../types';
+import {
+  formatApparelBreakdownLabel,
+  getStructureModeLabel,
+} from '../engine/commercialPricingEngine';
 
 const LETTERHEAD_URL = '/papeleria-grupo-chimal.pdf';
 
@@ -144,6 +148,37 @@ export function getCleanItemSubtitle(raw?: string | null): string {
     .trim();
 }
 
+/**
+ * Construye la línea secundaria limpia de una partida para PDF y WhatsApp,
+ * priorizando los desgloses de tallas (playeras), paquete (estructuras) y técnica (promocionales).
+ */
+export function getQuoteItemDetailLine(item: QuoteItem): string {
+  const snap = item.pricing_snapshot;
+  const parts: string[] = [];
+
+  if (snap?.apparel_breakdown) {
+    const label = formatApparelBreakdownLabel(snap.apparel_breakdown);
+    if (label) parts.push(label);
+  }
+  if (snap?.structure_mode) {
+    parts.push(getStructureModeLabel(snap.structure_mode));
+  }
+  if (snap?.promo_technique) {
+    parts.push(String(snap.promo_technique).trim());
+  }
+
+  const cleanedSub = getCleanItemSubtitle(item.substrate_finishing);
+  if (cleanedSub) {
+    for (const seg of cleanedSub.split('·').map((s) => s.trim())) {
+      if (seg && !parts.some((existing) => existing.toLowerCase().includes(seg.toLowerCase()))) {
+        parts.push(seg);
+      }
+    }
+  }
+
+  return sanitizePdfText(parts.join(' · '));
+}
+
 export function buildPdfFilename(quoteNumber?: string | null): string {
   const safeFolio = sanitizePdfText(quoteNumber || 'SIN-FOLIO')
     .replace(/[^a-zA-Z0-9_-]+/g, '-')
@@ -184,8 +219,10 @@ export function buildQuoteWhatsAppUrl(quote: Quote): string {
     lines.push('*Resumen de partidas:*');
     const previewItems = items.slice(0, 6);
     for (const item of previewItems) {
+      const detailLine = getQuoteItemDetailLine(item);
+      const detailSuffix = detailLine ? ` — ${detailLine}` : '';
       lines.push(
-        `• ${item.description} (${formatQuantity(item.quantity)} ${item.unit}) — ${formatCurrency(item.subtotal)}`
+        `• ${item.description} (${formatQuantity(item.quantity)} ${item.unit})${detailSuffix} — ${formatCurrency(item.subtotal)}`
       );
     }
     if (items.length > previewItems.length) {
@@ -565,7 +602,7 @@ export async function generateQuotePdfBytes(
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const descLines = wrapText(item.description || 'Partida sin descripción', fontBold, 8.3, cols.descWidth);
-      const subtitle = getCleanItemSubtitle(item.substrate_finishing);
+      const subtitle = getQuoteItemDetailLine(item);
       const subLines = subtitle ? wrapText(subtitle, fontRegular, 7.2, cols.descWidth) : [];
 
       const textLineHeight = 10.6;

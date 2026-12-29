@@ -13,7 +13,34 @@ export type CatalogCategory =
   | 'rigidos'
   | 'digital_laser'
   | 'acabados'
-  | 'offset';
+  | 'offset'
+  | 'estructuras'
+  | 'playeras'
+  | 'promocionales';
+
+export type StructurePackageMode = 'COMPLETE' | 'STRUCTURE_ONLY';
+
+export interface ApparelSizeBreakdown {
+  CH: number;
+  M: number;
+  G: number;
+  EG: number;
+  EEG: number;
+}
+
+export interface ApparelPersonalizationInput {
+  label: string;
+  unit_price: number;
+}
+
+export interface ApparelBreakdownSnapshot {
+  sizes: ApparelSizeBreakdown;
+  qty_standard: number;
+  qty_eeg: number;
+  total_qty: number;
+  eeg_surcharge: number;
+  personalization?: ApparelPersonalizationInput | null;
+}
 
 export type LengthUnit = 'm' | 'cm' | 'mm' | 'in';
 
@@ -50,6 +77,18 @@ export interface CatalogProductMetadata {
   format_label?: string;
   /** Indica si el costo base requiere verificación contra documento físico de tabla 3.9 */
   needs_verification?: boolean;
+  /** Estructuras: tipo de paquete base */
+  package_type?: StructurePackageMode;
+  /** Estructuras: precio solo estructura sin gráfica */
+  structure_only_price?: number;
+  /** Estructuras: indica si el paquete base incluye gráfica */
+  graphic_included?: boolean;
+  /** Playeras: habilita captura por tallas y recargo EEG */
+  size_pricing?: boolean;
+  /** Playeras: recargo por pieza en talla EEG */
+  eeg_surcharge?: number;
+  /** Playeras: lista de tallas disponibles */
+  sizes?: string[];
   [key: string]: any;
 }
 
@@ -103,6 +142,14 @@ export interface CommercialLineInput {
   notes?: string;
   /** Desglose de acomodo/aprovechamiento (Fase 2A) para trazabilidad en pricing_snapshot */
   nesting?: Record<string, any> | null;
+  /** Estructuras (Fase 2B): paquete completo vs solo estructura */
+  structure_mode?: StructurePackageMode;
+  /** Playeras (Fase 2B): cantidades por talla */
+  apparel_sizes?: Partial<ApparelSizeBreakdown>;
+  /** Playeras (Fase 2B): personalización por pieza (DTF, bordado, etc.) */
+  apparel_personalization?: ApparelPersonalizationInput | null;
+  /** Promocionales (Fase 2B): técnica o nota de personalización */
+  promo_technique?: string;
 }
 
 export interface CommercialLineSnapshot {
@@ -131,6 +178,9 @@ export interface CommercialLineSnapshot {
   line_subtotal: number;
   warnings: string[];
   nesting?: Record<string, any> | null;
+  structure_mode?: StructurePackageMode;
+  apparel_breakdown?: ApparelBreakdownSnapshot;
+  promo_technique?: string;
   computed_at: string;
 }
 
