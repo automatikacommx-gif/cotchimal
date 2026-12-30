@@ -153,6 +153,7 @@ export interface CompanySettings {
   user_id?: string;
   contact_name: string;
   company_name: string;
+  legal_name?: string;
   city: string;
   phone: string;
   email: string;

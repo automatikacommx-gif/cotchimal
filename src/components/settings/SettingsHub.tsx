@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CompanyWizard } from './onboarding/CompanyWizard';
+import { CompanyForm } from './CompanyForm';
 import { TarifarioView } from './TarifarioView';
 import { MachinesView } from './MachinesView';
 import { PapersView } from './PapersView';
@@ -47,7 +47,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
       id: 'empresa' as SettingsSubMenu,
       letter: 'A',
       title: 'Empresa',
-      subtitle: 'Configuración en 5 pasos',
+      subtitle: 'Datos de la empresa',
       icon: Building2,
     },
     {
@@ -117,15 +117,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
       {/* Main Submenu Content */}
       <div className="w-full">
         {activeSubMenu === 'empresa' && (
-          <CompanyWizard
-            onGoToQuote={onGoToQuote}
-            onGoToClients={onGoToClients}
-            clientsCount={clientsCount}
-            onShowToast={onShowToast}
-            initialStep={initialWizardStep}
-            initialStep3SubStep={initialStep3SubStep}
-            navTrigger={wizardNavTrigger}
-          />
+          <CompanyForm onShowToast={onShowToast} />
         )}
 
         {activeSubMenu === 'tarifario' && (

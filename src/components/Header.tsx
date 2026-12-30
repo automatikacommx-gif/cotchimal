@@ -14,7 +14,6 @@ import {
   Briefcase,
   LogOut,
   Settings,
-  Sliders,
   X,
   FileText
 } from 'lucide-react';
@@ -22,7 +21,6 @@ import {
 interface HeaderProps {
   onOpenAuth: () => void;
   onOpenSettings?: () => void;
-  onOpenConfigSummary?: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   onQuickQuote: () => void;
@@ -35,7 +33,6 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   onOpenAuth,
   onOpenSettings,
-  onOpenConfigSummary,
   searchQuery,
   onSearchChange,
   pendingQuotes = [],
@@ -349,20 +346,6 @@ export const Header: React.FC<HeaderProps> = ({
                     >
                       <span>Ajustes</span>
                       <Settings className="w-4 h-4 text-[#198754]" />
-                    </button>
-                  )}
-
-                  {onOpenConfigSummary && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onOpenConfigSummary();
-                      }}
-                      className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-lg flex items-center justify-between transition-colors cursor-pointer"
-                    >
-                      <span>Resumen de configuración</span>
-                      <Sliders className="w-3.5 h-3.5 text-[#198754]" />
                     </button>
                   )}
 

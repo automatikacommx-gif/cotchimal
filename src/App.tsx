@@ -210,12 +210,6 @@ export function AppContent() {
           setWizardNavTrigger((prev) => prev + 1);
           setActiveTab('ajustes');
         }}
-        onOpenConfigSummary={() => {
-          setWizardInitialStep(6);
-          setWizardStep3SubStep(1);
-          setWizardNavTrigger((prev) => prev + 1);
-          setActiveTab('ajustes');
-        }}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onQuickQuote={handleQuickQuote}
