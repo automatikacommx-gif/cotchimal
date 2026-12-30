@@ -32,11 +32,134 @@ interface CatalogSummaryItem {
   category: string;
 }
 
+interface CurrentPaperItem {
+  id?: string;
+  code: string;
+  name: string;
+  grammage: string;
+  sheet_width_cm: number;
+  sheet_height_cm: number;
+  price_per_millar: number;
+}
+
 interface RequestPayload {
+  mode?: 'quote' | 'lozano_prices';
   text?: string;
   fileBase64?: string;
   mimeType?: string;
   catalogSummary?: CatalogSummaryItem[];
+  pdfText?: string;
+  currentPapers?: CurrentPaperItem[];
+}
+
+async function callGeminiJson(
+  apiKey: string,
+  parts: Array<Record<string, unknown>>
+): Promise<{ parsed: any } | { errorResponse: Response }> {
+  const modelsToTry = ['gemini-flash-latest', 'gemini-2.5-flash-lite'];
+  const requestBody = JSON.stringify({
+    contents: [{ role: 'user', parts }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      temperature: 0.1,
+    },
+  });
+
+  let geminiRes: Response | null = null;
+  let lastErrorText = '';
+  let usedModel = modelsToTry[0];
+
+  for (let i = 0; i < modelsToTry.length; i++) {
+    usedModel = modelsToTry[i];
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${usedModel}:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`;
+
+    geminiRes = await fetch(geminiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: requestBody,
+    });
+
+    if (geminiRes.ok) {
+      break;
+    }
+
+    lastErrorText = await geminiRes.text();
+    console.error(`Error de API Gemini (${usedModel}):`, geminiRes.status, lastErrorText);
+
+    // Solo hacer fallback automático si el modelo principal devuelve 404
+    if (geminiRes.status !== 404 || i === modelsToTry.length - 1) {
+      break;
+    }
+    console.warn(`Modelo ${usedModel} devolvió 404; reintentando con ${modelsToTry[i + 1]}...`);
+  }
+
+  if (!geminiRes || !geminiRes.ok) {
+    const status = geminiRes ? geminiRes.status : 500;
+    return {
+      errorResponse: jsonResponse(
+        {
+          error: `Gemini API devolvió error (${status}) con modelo ${usedModel}. Verifica GEMINI_API_KEY y cuota disponible.`,
+        },
+        502
+      ),
+    };
+  }
+
+  const geminiJson = await geminiRes.json();
+  const candidateText =
+    geminiJson?.candidates?.[0]?.content?.parts
+      ?.map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
+      .join('') || '';
+
+  if (!candidateText.trim()) {
+    return {
+      errorResponse: jsonResponse(
+        { error: 'Gemini no devolvió contenido analizable. Intenta con un archivo o texto más claro.' },
+        502
+      ),
+    };
+  }
+
+  return { parsed: extractJsonObject(candidateText) };
+}
+
+function normalizeLozanoUpdates(raw: any, currentPapers: CurrentPaperItem[]) {
+  const byCode = new Map(
+    currentPapers.map((p) => [String(p.code || '').trim().toUpperCase(), p])
+  );
+  const rawUpdates = Array.isArray(raw?.updates) ? raw.updates : [];
+  const seen = new Set<string>();
+  const updates = [];
+
+  for (const item of rawUpdates) {
+    const code = String(item?.code || '').trim().toUpperCase();
+    if (!code || seen.has(code)) continue;
+    const match = byCode.get(code);
+    if (!match) continue;
+
+    const newPrice = normalizeNumber(item?.new_price);
+    if (!newPrice || newPrice <= 0) continue;
+
+    const rawConf = String(item?.confidence || '').toUpperCase();
+    const confidence: 'HIGH' | 'MEDIUM' | 'LOW' =
+      rawConf === 'HIGH' || rawConf === 'MEDIUM' || rawConf === 'LOW' ? rawConf : 'MEDIUM';
+
+    seen.add(code);
+    updates.push({
+      id: match.id || '',
+      code: match.code,
+      name: match.name,
+      current_price: Number(match.price_per_millar),
+      new_price: Math.round(newPrice * 100) / 100,
+      confidence,
+      source_line:
+        typeof item?.source_line === 'string' ? item.source_line.trim() : '',
+    });
+  }
+
+  return { updates };
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -168,6 +291,58 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'El cuerpo de la petición no es JSON válido.' }, 400);
   }
 
+  // Modo especial: actualización de precios de Papelera Lozano desde texto extraído de PDF
+  if (body.mode === 'lozano_prices') {
+    const pdfText = typeof body.pdfText === 'string' ? body.pdfText.trim() : '';
+    const currentPapers = Array.isArray(body.currentPapers) ? body.currentPapers : [];
+
+    if (!pdfText) {
+      return jsonResponse({ error: 'Falta el texto extraído del PDF (pdfText).' }, 400);
+    }
+    if (currentPapers.length === 0) {
+      return jsonResponse({ error: 'Falta la lista de papeles actuales (currentPapers).' }, 400);
+    }
+
+    const lozanoPrompt = [
+      'Eres un asistente especializado en compras para imprenta en México.',
+      'Empata cada papel del catálogo actual (por nombre, gramaje y medida de pliego en cm) con su precio por MILLAR (MXN) en el texto extraído de la lista de precios de Papelera Lozano.',
+      'Devuelve ESTRICTAMENTE JSON válido con esta estructura exacta (sin markdown ni texto extra):',
+      '{',
+      '  "updates": [',
+      '    {',
+      '      "id": "id del papel en currentPapers",',
+      '      "code": "código exacto del papel en currentPapers",',
+      '      "name": "nombre del papel",',
+      '      "current_price": 0,',
+      '      "new_price": 0,',
+      '      "confidence": "HIGH | MEDIUM | LOW",',
+      '      "source_line": "línea exacta del PDF de donde se tomó el precio"',
+      '    }',
+      '  ]',
+      '}',
+      'Reglas obligatorias:',
+      '- Incluye ÚNICAMENTE los papeles de currentPapers para los que encuentres un precio por millar claro en pdfText.',
+      '- NO inventes códigos ni precios. Si un precio está por pliego y es evidente, multiplícalo por 1000 para reportarlo por millar y marca confidence: "MEDIUM".',
+      '- Verifica cuidadosamente el gramaje (ej. 150 g ≠ 200 g) y la medida (ej. 57×87 ≠ 70×95).',
+    ].join('\n');
+
+    try {
+      const result = await callGeminiJson(apiKey, [
+        { text: lozanoPrompt },
+        { text: `Catálogo actual (currentPapers):\n${JSON.stringify(currentPapers)}` },
+        { text: `Líneas extraídas del PDF de Papelera Lozano:\n${pdfText.slice(0, 45000)}` },
+      ]);
+      if ('errorResponse' in result) return result.errorResponse;
+      return jsonResponse(normalizeLozanoUpdates(result.parsed, currentPapers), 200);
+    } catch (err: any) {
+      console.error('Excepción en modo lozano_prices:', err);
+      return jsonResponse(
+        { error: err?.message || 'Error interno analizando precios de Papelera Lozano.' },
+        500
+      );
+    }
+  }
+
   const text = typeof body.text === 'string' ? body.text.trim() : '';
   const rawBase64 = typeof body.fileBase64 === 'string' ? stripDataUrlPrefix(body.fileBase64) : '';
   const rawMime = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
@@ -249,70 +424,9 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const modelsToTry = ['gemini-flash-latest', 'gemini-2.5-flash-lite'];
-    const requestBody = JSON.stringify({
-      contents: [{ role: 'user', parts }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.1,
-      },
-    });
-
-    let geminiRes: Response | null = null;
-    let lastErrorText = '';
-    let usedModel = modelsToTry[0];
-
-    for (let i = 0; i < modelsToTry.length; i++) {
-      usedModel = modelsToTry[i];
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${usedModel}:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`;
-
-      geminiRes = await fetch(geminiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: requestBody,
-      });
-
-      if (geminiRes.ok) {
-        break;
-      }
-
-      lastErrorText = await geminiRes.text();
-      console.error(`Error de API Gemini (${usedModel}):`, geminiRes.status, lastErrorText);
-
-      // Solo hacer fallback automático si el modelo principal devuelve 404
-      if (geminiRes.status !== 404 || i === modelsToTry.length - 1) {
-        break;
-      }
-      console.warn(`Modelo ${usedModel} devolvió 404; reintentando con ${modelsToTry[i + 1]}...`);
-    }
-
-    if (!geminiRes || !geminiRes.ok) {
-      const status = geminiRes ? geminiRes.status : 500;
-      return jsonResponse(
-        {
-          error: `Gemini API devolvió error (${status}) con modelo ${usedModel}. Verifica GEMINI_API_KEY y cuota disponible.`,
-        },
-        502
-      );
-    }
-
-    const geminiJson = await geminiRes.json();
-    const candidateText =
-      geminiJson?.candidates?.[0]?.content?.parts
-        ?.map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
-        .join('') || '';
-
-    if (!candidateText.trim()) {
-      return jsonResponse(
-        { error: 'Gemini no devolvió contenido analizable. Intenta con un archivo o texto más claro.' },
-        502
-      );
-    }
-
-    const parsed = extractJsonObject(candidateText);
-    const normalized = normalizeResult(parsed, validCodes);
+    const result = await callGeminiJson(apiKey, parts);
+    if ('errorResponse' in result) return result.errorResponse;
+    const normalized = normalizeResult(result.parsed, validCodes);
     return jsonResponse(normalized, 200);
   } catch (err: any) {
     console.error('Excepción en parse-quote-request:', err);

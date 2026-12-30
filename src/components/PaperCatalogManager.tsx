@@ -4,6 +4,7 @@ import {
   Database,
   ExternalLink,
   FileSpreadsheet,
+  FileUp,
   Loader2,
   Plus,
   RefreshCw,
@@ -13,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { LozanoPdfUpdateModal } from './LozanoPdfUpdateModal';
 import {
   getNetPricePerMillar,
   getPricePerSheet,
@@ -45,8 +47,9 @@ export const PaperCatalogManager: React.FC<PaperCatalogManagerProps> = ({ onShow
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [savingRowKey, setSavingRowKey] = useState<string | null>(null);
 
-  // Modal "+ Nuevo Papel"
+  // Modal "+ Nuevo Papel" y Modal "Actualizar desde PDF (Lozano)"
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [newPaper, setNewPaper] = useState({
@@ -244,6 +247,15 @@ export const PaperCatalogManager: React.FC<PaperCatalogManagerProps> = ({ onShow
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Ver lista en lozano.com.mx</span>
             </a>
+
+            <button
+              type="button"
+              onClick={() => setIsPdfModalOpen(true)}
+              className="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[#166534] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <FileUp className="w-4 h-4" />
+              <span>Actualizar desde PDF (Lozano)</span>
+            </button>
 
             <button
               type="button"
@@ -629,6 +641,14 @@ export const PaperCatalogManager: React.FC<PaperCatalogManagerProps> = ({ onShow
           </div>
         </div>
       )}
+
+      <LozanoPdfUpdateModal
+        isOpen={isPdfModalOpen}
+        currentPapers={papers}
+        onClose={() => setIsPdfModalOpen(false)}
+        onApplied={() => loadPapers(true)}
+        onShowNotification={onShowNotification}
+      />
     </div>
   );
 };
