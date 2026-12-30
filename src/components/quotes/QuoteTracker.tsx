@@ -4,6 +4,7 @@ import { quoteService } from '../../services/quoteService';
 import { useAuth } from '../../context/AuthContext';
 import { CatalogManager } from '../CatalogManager';
 import { PaperCatalogManager } from '../PaperCatalogManager';
+import { UsersManager } from '../UsersManager';
 import { 
   CheckSquare, 
   Search, 
@@ -16,6 +17,7 @@ import {
   FileText,
   Eye,
   Tag,
+  Users,
 } from 'lucide-react';
 
 interface QuoteTrackerProps {
@@ -31,7 +33,7 @@ export const QuoteTracker: React.FC<QuoteTrackerProps> = ({
 }) => {
   const { profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
-  const [gestionTab, setGestionTab] = useState<'pipeline' | 'catalog' | 'papers'>('pipeline');
+  const [gestionTab, setGestionTab] = useState<'pipeline' | 'catalog' | 'papers' | 'users'>('pipeline');
 
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,6 +124,19 @@ export const QuoteTracker: React.FC<QuoteTrackerProps> = ({
             <FileSpreadsheet className="w-4 h-4" />
             <span>Papeles (Lozano)</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setGestionTab('users')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              gestionTab === 'users'
+                ? 'bg-[#166534] text-white shadow-sm'
+                : 'text-slate-600 hover:bg-[#EFF5F0]'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Usuarios</span>
+          </button>
         </div>
       )}
 
@@ -129,6 +144,8 @@ export const QuoteTracker: React.FC<QuoteTrackerProps> = ({
         <CatalogManager onShowNotification={notify} />
       ) : isAdmin && gestionTab === 'papers' ? (
         <PaperCatalogManager onShowNotification={notify} />
+      ) : isAdmin && gestionTab === 'users' ? (
+        <UsersManager onShowNotification={notify} />
       ) : (
         <div className="flex flex-col w-full gap-6">
           {/* Header Area */}
