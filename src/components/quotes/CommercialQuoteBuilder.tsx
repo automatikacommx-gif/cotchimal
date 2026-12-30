@@ -58,6 +58,7 @@ import {
   RollNestingResult,
   SheetNestingResult,
 } from '../../engine/nestingEngine';
+import type { PreloadedQuoteLine } from '../SignageVinylCalculator';
 
 interface DraftLine {
   uid: string;
@@ -110,6 +111,9 @@ const APPAREL_PERSONALIZATION_PRESETS: Array<{ label: string; price: number }> =
 interface CommercialQuoteBuilderProps {
   clients: Client[];
   initialClient?: Client | null;
+  initialLines?: PreloadedQuoteLine[] | null;
+  initialProjectTitle?: string;
+  onPreloadConsumed?: () => void;
   onQuoteCreated: (quote: Quote) => void;
   onCancel: () => void;
   onShowNotification: (msg: string, type: 'success' | 'error' | 'info') => void;
@@ -217,6 +221,9 @@ const computeLineNesting = (
 export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   clients,
   initialClient,
+  initialLines,
+  initialProjectTitle,
+  onPreloadConsumed,
   onQuoteCreated,
   onCancel,
   onShowNotification,
@@ -266,6 +273,30 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
       setSelectedClientId(initialClient?.id || clients[0].id);
     }
   }, [clients, initialClient, selectedClientId]);
+
+  useEffect(() => {
+    if (!initialLines || initialLines.length === 0) return;
+    const mapped: DraftLine[] = initialLines.map((item) => {
+      const prod =
+        products.find((p) => p.code === item.productCode) ||
+        CATALOG_V4_SEED.find((p) => p.code === item.productCode) ||
+        products[0];
+      const base = makeDefaultLine(prod);
+      return {
+        ...base,
+        quantity: item.quantity !== undefined ? item.quantity : base.quantity,
+        linearLength: item.linearLength !== undefined ? item.linearLength : base.linearLength,
+        linearMode: item.linearMode || base.linearMode,
+        rollWidthM: item.rollWidthM !== undefined ? item.rollWidthM : base.rollWidthM,
+        notes: item.notes || '',
+      };
+    });
+    setLines(mapped);
+    if (initialProjectTitle) {
+      setProjectTitle(initialProjectTitle);
+    }
+    onPreloadConsumed?.();
+  }, [initialLines, initialProjectTitle, onPreloadConsumed, products]);
 
   const productMap = useMemo(() => {
     const map = new Map<string, CatalogProduct>();
@@ -485,6 +516,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
         l.finishes_applied.length > 0
           ? `Acabados: ${l.finishes_applied.map((f) => f.name).join(', ')}`
           : '',
+        lines[lines.findIndex((dl) => dl.uid === l.id)]?.notes?.trim() || '',
       ]
         .filter(Boolean)
         .join(' · '),
@@ -777,6 +809,11 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                       </span>
                     )}
                   </div>
+                  {line.notes && (
+                    <p className="text-[11px] text-[#166534] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg px-2 py-1 mt-1.5 font-medium">
+                      {line.notes}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">

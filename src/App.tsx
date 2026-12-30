@@ -11,6 +11,7 @@ import { quoteService } from './services/quoteService';
 import { isSupabaseConfigured, subscribeToTablesStatus } from './lib/supabase';
 import { Database, Copy, X } from 'lucide-react';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import type { PreloadedQuoteLine } from './components/SignageVinylCalculator';
 
 import { SettingsHub } from './components/settings/SettingsHub';
 import { SupabaseConfigModal } from './components/SupabaseConfigModal';
@@ -53,6 +54,8 @@ export function AppContent() {
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
   const [quoteDetail, setQuoteDetail] = useState<Quote | null>(null);
   const [quoteInitialClient, setQuoteInitialClient] = useState<Client | null>(null);
+  const [preloadedQuoteLines, setPreloadedQuoteLines] = useState<PreloadedQuoteLine[] | null>(null);
+  const [preloadedProjectTitle, setPreloadedProjectTitle] = useState<string>('');
 
   useEffect(() => {
     const unsubscribe = subscribeToTablesStatus((ready) => {
@@ -266,6 +269,12 @@ export function AppContent() {
             <QuoteWizard
               clients={clients}
               initialClient={quoteInitialClient}
+              initialLines={preloadedQuoteLines}
+              initialProjectTitle={preloadedProjectTitle}
+              onPreloadConsumed={() => {
+                setPreloadedQuoteLines(null);
+                setPreloadedProjectTitle('');
+              }}
               onQuoteCreated={handleQuoteCreated}
               onCancel={() => setActiveTab('resumen')}
               onShowNotification={showNotification}
@@ -297,6 +306,16 @@ export function AppContent() {
           {activeTab === 'imposicion' && (
             <ImpositionCalculator
               onApplyToQuote={handleApplyImpositionToQuote}
+              onSendSignageToQuote={(lines, suggestedTitle) => {
+                setPreloadedQuoteLines(lines);
+                setPreloadedProjectTitle(suggestedTitle);
+                setActiveTab('cotizar');
+                showNotification(
+                  `${lines.length} partida(s) de señalización precargadas en Tarifario v4.`,
+                  'success'
+                );
+              }}
+              onShowNotification={showNotification}
             />
           )}
 

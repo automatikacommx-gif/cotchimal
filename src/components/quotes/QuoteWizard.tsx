@@ -9,6 +9,7 @@ import {
 } from '../../services/calculationService';
 import { UnsavedChangesModal } from './UnsavedChangesModal';
 import { CommercialQuoteBuilder } from './CommercialQuoteBuilder';
+import type { PreloadedQuoteLine } from '../SignageVinylCalculator';
 import { 
   Calculator, 
   Check, 
@@ -178,6 +179,9 @@ const PackagingEngineeringCard = React.memo<PackagingEngineeringCardProps>(({ ca
 interface QuoteWizardProps {
   clients: Client[];
   initialClient?: Client | null;
+  initialLines?: PreloadedQuoteLine[] | null;
+  initialProjectTitle?: string;
+  onPreloadConsumed?: () => void;
   onQuoteCreated: (quote: Quote) => void;
   onCancel: () => void;
   onShowNotification: (msg: string, type: 'success' | 'error' | 'info') => void;
@@ -191,6 +195,9 @@ interface QuoteWizardProps {
 export const QuoteWizard: React.FC<QuoteWizardProps> = ({
   clients,
   initialClient,
+  initialLines,
+  initialProjectTitle,
+  onPreloadConsumed,
   onQuoteCreated,
   onCancel,
   onShowNotification,
@@ -672,6 +679,9 @@ export const QuoteWizard: React.FC<QuoteWizardProps> = ({
         <CommercialQuoteBuilder
           clients={clients}
           initialClient={initialClient}
+          initialLines={initialLines}
+          initialProjectTitle={initialProjectTitle}
+          onPreloadConsumed={onPreloadConsumed}
           onQuoteCreated={onQuoteCreated}
           onCancel={onCancel}
           onShowNotification={onShowNotification}

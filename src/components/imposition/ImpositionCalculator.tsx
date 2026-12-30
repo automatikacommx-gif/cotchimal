@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { 
+import {
   LayoutGrid, 
+  Palette,
   RotateCw, 
   Layers, 
   Scissors, 
@@ -15,6 +16,7 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
+import { PreloadedQuoteLine, SignageVinylCalculator } from '../SignageVinylCalculator';
 
 interface ImpositionCalculatorProps {
   onApplyToQuote?: (params: {
@@ -25,6 +27,8 @@ interface ImpositionCalculatorProps {
     piecesPerSheet: number;
     layoutDescription: string;
   }) => void;
+  onSendSignageToQuote?: (lines: PreloadedQuoteLine[], suggestedTitle: string) => void;
+  onShowNotification?: (msg: string, type: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
 // Presets de piezas estándar (cm)
@@ -50,7 +54,13 @@ const SHEET_PRESETS = [
   { label: 'Tabloide 33×48', w: 33, h: 48 },
 ];
 
-export const ImpositionCalculator: React.FC<ImpositionCalculatorProps> = ({ onApplyToQuote }) => {
+export const ImpositionCalculator: React.FC<ImpositionCalculatorProps> = ({
+  onApplyToQuote,
+  onSendSignageToQuote,
+  onShowNotification,
+}) => {
+  const [activeSubTab, setActiveSubTab] = useState<'offset' | 'signage'>('offset');
+
   // Medidas de la pieza (final) en cm
   const [pieceWidth, setPieceWidth] = useState<number>(9);
   const [pieceHeight, setPieceHeight] = useState<number>(5);
@@ -217,7 +227,43 @@ Pliegos calculados para ${targetRunQuantity} piezas: ${calculation.sheetsNeededN
 
   return (
     <div className="w-full pb-16">
-      {/* Header de la Calculadora */}
+      {/* Selector de pestañas en Imposición */}
+      <div className="mb-6 bg-white p-1.5 rounded-2xl border border-[#E4EAE5] shadow-xs inline-flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('offset')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+            activeSubTab === 'offset'
+              ? 'bg-[#0F5132] text-white shadow-sm'
+              : 'text-slate-600 hover:bg-[#EFF5F0]'
+          }`}
+        >
+          <LayoutGrid className="w-4 h-4" />
+          <span>Imposición Offset / Empaque</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('signage')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+            activeSubTab === 'signage'
+              ? 'bg-[#166534] text-white shadow-sm'
+              : 'text-slate-600 hover:bg-[#EFF5F0]'
+          }`}
+        >
+          <Palette className="w-4 h-4" />
+          <span>Señalización y Vinil por Colores</span>
+        </button>
+      </div>
+
+      {activeSubTab === 'signage' ? (
+        <SignageVinylCalculator
+          onSendToQuote={onSendSignageToQuote}
+          onShowNotification={onShowNotification}
+        />
+      ) : (
+        <>
+          {/* Header de la Calculadora */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-8">
         <div className="max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EBF4EE] border border-[#CDE5D5] text-[#0F5132] text-xs font-bold uppercase tracking-wider mb-2">
@@ -813,6 +859,8 @@ Pliegos calculados para ${targetRunQuantity} piezas: ${calculation.sheetsNeededN
         </div>
 
       </div>
+        </>
+      )}
     </div>
   );
 };
