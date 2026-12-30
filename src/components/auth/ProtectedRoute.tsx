@@ -4,12 +4,10 @@ import { Login } from './Login';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  onOpenSupabaseConfig?: () => void;
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
-  onOpenSupabaseConfig,
 }) => {
   const { user, profile, loading } = useAuth();
 
@@ -49,7 +47,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   // Si no hay usuario ni perfil autenticado, renderizar la pantalla de Login obligatoria
   if (!user && !profile) {
-    return <Login onOpenSupabaseConfig={onOpenSupabaseConfig} />;
+    return <Login />;
   }
 
   // Usuario autenticado con sesión válida

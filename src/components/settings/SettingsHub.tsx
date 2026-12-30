@@ -4,15 +4,13 @@ import { TarifarioView } from './TarifarioView';
 import { MachinesView } from './MachinesView';
 import { PapersView } from './PapersView';
 import { TeamView } from './TeamView';
-import { SupabaseConfigModal } from '../SupabaseConfigModal';
 import { ToastNotification } from '../../types';
 import { 
   Building2, 
   Calculator, 
   Printer, 
   FileText, 
-  Users, 
-  Database
+  Users
 } from 'lucide-react';
 
 export type SettingsSubMenu = 'empresa' | 'tarifario' | 'maquinas' | 'papeles' | 'equipo';
@@ -37,7 +35,6 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
   wizardNavTrigger = 0,
 }) => {
   const [activeSubMenu, setActiveSubMenu] = useState<SettingsSubMenu>('empresa');
-  const [isDbModalOpen, setIsDbModalOpen] = useState(false);
 
   useEffect(() => {
     if (wizardNavTrigger > 0) {
@@ -115,17 +112,6 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
             );
           })}
         </div>
-
-        {/* Botón rápido Base de Datos Supabase */}
-        <button
-          type="button"
-          onClick={() => setIsDbModalOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#DEE4DF] hover:border-slate-300 text-xs font-bold text-slate-600 hover:text-slate-900 bg-[#F8FAF8] whitespace-nowrap cursor-pointer shrink-0 transition-colors"
-          title="Ver o configurar conexión a PostgreSQL en Supabase"
-        >
-          <Database className="w-3.5 h-3.5 text-[#198754]" />
-          <span className="hidden md:inline">Base de Datos & SQL</span>
-        </button>
       </div>
 
       {/* Main Submenu Content */}
@@ -166,18 +152,6 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
           />
         )}
       </div>
-
-      {/* Supabase Connection & SQL Migration Modal */}
-      <SupabaseConfigModal
-        isOpen={isDbModalOpen}
-        onClose={() => setIsDbModalOpen(false)}
-        onShowNotification={(msg, type) =>
-          onShowToast({
-            type,
-            message: msg,
-          })
-        }
-      />
     </div>
   );
 };

@@ -13,7 +13,6 @@ import {
   ShieldCheck, 
   Briefcase,
   LogOut,
-  Key,
   Settings,
   Sliders,
   X,
@@ -22,7 +21,6 @@ import {
 
 interface HeaderProps {
   onOpenAuth: () => void;
-  onOpenSupabaseConfig: () => void;
   onOpenSettings?: () => void;
   onOpenConfigSummary?: () => void;
   searchQuery: string;
@@ -36,7 +34,6 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   onOpenAuth,
-  onOpenSupabaseConfig,
   onOpenSettings,
   onOpenConfigSummary,
   searchQuery,
@@ -142,23 +139,22 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Right Actions & Status */}
       <div className="flex items-center gap-2 sm:gap-4">
-        {/* System Connection Status Pill */}
-        <button
-          onClick={onOpenSupabaseConfig}
-          className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+        {/* System Connection Status Indicator (static) */}
+        <div
+          className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border select-none ${
             isDisconnected
-              ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+              ? 'bg-red-50 text-red-700 border-red-200'
               : !configured
-              ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 animate-pulse'
+              ? 'bg-amber-50 text-amber-800 border-amber-200'
               : tablesReady === false
-              ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-              : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+              ? 'bg-amber-50 text-amber-900 border-amber-300'
+              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
           }`}
           title={
             isDisconnected
               ? 'Sin conexión a internet o al servidor'
               : tablesReady === false
-              ? 'Base de datos conectada con tablas pendientes. Haz clic para ver el script SQL.'
+              ? 'Sincronización de base de datos pendiente'
               : 'Sistema operando con normalidad'
           }
         >
@@ -175,12 +171,12 @@ export const Header: React.FC<HeaderProps> = ({
             {isDisconnected
               ? 'Sin conexión'
               : !configured
-              ? 'Configurar Supabase'
+              ? 'Sin configurar'
               : tablesReady === false
               ? 'Tablas pendientes'
               : 'Sistema en línea'}
           </span>
-        </button>
+        </div>
 
         {/* Notifications Bell Popover (Real Pending Quotes) */}
         <div className="relative" ref={alertsRef}>
@@ -398,18 +394,6 @@ export const Header: React.FC<HeaderProps> = ({
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
-                      onOpenSupabaseConfig();
-                    }}
-                    className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 rounded-lg flex items-center justify-between transition-colors cursor-pointer"
-                  >
-                    <span>Configuración Supabase</span>
-                    <Key className="w-3.5 h-3.5 text-slate-400" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
                       signOut();
                     }}
                     className="w-full text-left px-3 py-2 text-xs text-red-600 hover:bg-red-50 rounded-lg flex items-center justify-between transition-colors mt-1 border-t border-slate-100 cursor-pointer"
@@ -421,20 +405,6 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             )}
           </div>
-
-          {/* Botón visible de Cerrar sesión */}
-          <button
-            type="button"
-            onClick={() => {
-              void signOut();
-            }}
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-600 hover:text-red-600 text-xs font-bold transition-colors cursor-pointer shrink-0"
-            title="Cerrar sesión"
-            aria-label="Cerrar sesión"
-          >
-            <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">Cerrar sesión</span>
-          </button>
         </div>
       </div>
     </header>

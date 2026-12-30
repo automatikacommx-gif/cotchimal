@@ -4,14 +4,12 @@ import { Lock, Mail, ArrowRight, AlertCircle, AlertTriangle, Eye, EyeOff } from 
 
 interface LoginProps {
   onSuccess?: () => void;
-  onOpenSupabaseConfig?: () => void;
   isModal?: boolean;
   onClose?: () => void;
 }
 
 export const Login: React.FC<LoginProps> = ({
   onSuccess,
-  onOpenSupabaseConfig,
   isModal = false,
   onClose,
 }) => {

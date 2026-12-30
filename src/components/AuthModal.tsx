@@ -7,14 +7,12 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onShowNotification: (msg: string, type: 'success' | 'error' | 'info') => void;
-  onOpenSupabaseConfig?: () => void;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   onShowNotification,
-  onOpenSupabaseConfig,
 }) => {
   const { profile, signOut } = useAuth();
 
@@ -30,7 +28,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             onShowNotification('Sesión iniciada correctamente', 'success');
             onClose();
           }}
-          onOpenSupabaseConfig={onOpenSupabaseConfig}
         />
       </div>
     );

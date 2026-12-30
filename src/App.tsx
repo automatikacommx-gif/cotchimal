@@ -8,13 +8,10 @@ import { OverviewDashboard } from './components/dashboard/OverviewDashboard';
 import { Client, Quote, QuoteStatus } from './types';
 import { clientService } from './services/clientService';
 import { quoteService } from './services/quoteService';
-import { isSupabaseConfigured, subscribeToTablesStatus } from './lib/supabase';
-import { Database, Copy, X } from 'lucide-react';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import type { PreloadedQuoteLine } from './components/SignageVinylCalculator';
 
 import { SettingsHub } from './components/settings/SettingsHub';
-import { SupabaseConfigModal } from './components/SupabaseConfigModal';
 
 // Lazy loading diferido de vistas pesadas y modales
 const QuoteWizard = lazy(() => import('./components/quotes/QuoteWizard').then(m => ({ default: m.QuoteWizard })));
@@ -39,12 +36,9 @@ export function AppContent() {
   const [wizardNavTrigger, setWizardNavTrigger] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [tablesPending, setTablesPending] = useState(false);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
 
   // Modales
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
@@ -58,13 +52,6 @@ export function AppContent() {
   const [quoteInitialClient, setQuoteInitialClient] = useState<Client | null>(null);
   const [preloadedQuoteLines, setPreloadedQuoteLines] = useState<PreloadedQuoteLine[] | null>(null);
   const [preloadedProjectTitle, setPreloadedProjectTitle] = useState<string>('');
-
-  useEffect(() => {
-    const unsubscribe = subscribeToTablesStatus((ready) => {
-      setTablesPending(isSupabaseConfigured() && ready === false);
-    });
-    return unsubscribe;
-  }, []);
 
   // Precargar en segundo plano componentes pesados cuando el navegador esté ocioso
   useEffect(() => {
@@ -217,7 +204,6 @@ export function AppContent() {
       {/* Top Main Navigation Header */}
       <Header
         onOpenAuth={() => setIsAuthModalOpen(true)}
-        onOpenSupabaseConfig={() => setIsConfigModalOpen(true)}
         onOpenSettings={() => {
           setWizardInitialStep(1);
           setWizardStep3SubStep(1);
@@ -243,40 +229,6 @@ export function AppContent() {
 
       {/* Main View Container */}
       <main className="flex-1 pt-20 lg:pl-72 px-4 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto">
-        {tablesPending && !bannerDismissed && (
-          <div className="mb-6 p-4 bg-amber-50/95 border border-amber-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-950 shadow-sm animate-in fade-in">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-amber-100/80 text-amber-800 shrink-0 mt-0.5 sm:mt-0">
-                <Database className="w-5 h-5 text-amber-700" />
-              </div>
-              <div>
-                <p className="text-xs sm:text-sm font-bold text-amber-950">
-                  Supabase conectado · Tablas de base de datos pendientes
-                </p>
-                <p className="text-xs text-amber-800/90 mt-0.5 leading-relaxed">
-                  La app opera con datos seguros en memoria. Para activar persistencia completa en PostgreSQL, copia el script de migración y ejecútalo en el SQL Editor de tu panel Supabase.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-              <button
-                onClick={() => setIsConfigModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F5132] hover:bg-[#0c4128] text-white text-xs font-semibold rounded-xl transition-all shadow-sm"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                Ver Script SQL
-              </button>
-              <button
-                onClick={() => setBannerDismissed(true)}
-                className="p-1.5 text-amber-700 hover:text-amber-950 hover:bg-amber-100 rounded-lg transition-colors"
-                title="Cerrar aviso"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
         <Suspense fallback={<TabLoadingFallback />}>
           {activeTab === 'resumen' && (
             <OverviewDashboard
@@ -400,14 +352,6 @@ export function AppContent() {
           />
         )}
 
-        {isConfigModalOpen && (
-          <SupabaseConfigModal
-            isOpen={isConfigModalOpen}
-            onClose={() => setIsConfigModalOpen(false)}
-            onShowNotification={showNotification}
-          />
-        )}
-
         {isClientModalOpen && (
           <ClientModal
             isOpen={isClientModalOpen}
@@ -447,25 +391,11 @@ export function AppContent() {
 }
 
 export default function App() {
-  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
-
   return (
     <AuthProvider>
-      <ProtectedRoute onOpenSupabaseConfig={() => setIsConfigModalOpen(true)}>
+      <ProtectedRoute>
         <AppContent />
       </ProtectedRoute>
-      <Suspense fallback={null}>
-        {isConfigModalOpen && (
-          <SupabaseConfigModal
-            isOpen={isConfigModalOpen}
-            onClose={() => setIsConfigModalOpen(false)}
-            onSaved={() => {
-              setIsConfigModalOpen(false);
-              window.location.reload();
-            }}
-          />
-        )}
-      </Suspense>
     </AuthProvider>
   );
 }
