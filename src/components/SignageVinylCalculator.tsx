@@ -3,13 +3,14 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   FileUp,
   Layers,
+  Lightbulb,
   Loader2,
   Palette,
   Plus,
   Sparkles,
-  Square,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -18,9 +19,10 @@ import { catalogService } from '../services/catalogService';
 import { ColorScanResult, scanSignageColors } from '../services/colorScannerService';
 import {
   calculateSignageVinyl,
+  compareCutVinylVsPrinted,
   NOM_PRESETS,
   NomPresetId,
-  SIGNAGE_PALETTE,
+  VINYL_SWATCH_PALETTE,
   VinylLayerInput,
   VinylLayerMode,
 } from '../engine/signageVinylEngine';
@@ -51,6 +53,15 @@ const buildLayersFromPreset = (presetId: NomPresetId): VinylLayerInput[] => {
   return preset.layers.map((l) => ({ ...l, id: makeLayerId() }));
 };
 
+const isLightHex = (hex: string): boolean => {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 186;
+};
+
 export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
   onSendToQuote,
   onShowNotification,
@@ -74,6 +85,17 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
   // Capas de color
   const [layers, setLayers] = useState<VinylLayerInput[]>(() => buildLayersFromPreset('precaucion'));
 
+  // Popover "+ Agregar color"
+  const [addMenuOpen, setAddMenuOpen] = useState<boolean>(false);
+  const [showCustomAdd, setShowCustomAdd] = useState<boolean>(false);
+  const [customName, setCustomName] = useState<string>('Color especial');
+  const [customHex, setCustomHex] = useState<string>('#7C3AED');
+  const addMenuRef = useRef<HTMLDivElement>(null);
+
+  // Popover de color por fila existente
+  const [editingSwatchLayerId, setEditingSwatchLayerId] = useState<string | null>(null);
+  const swatchPopoverRef = useRef<HTMLDivElement>(null);
+
   // Escáner local PDF / Imagen
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [scanFile, setScanFile] = useState<File | null>(null);
@@ -94,15 +116,40 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (addMenuRef.current && !addMenuRef.current.contains(target)) {
+        setAddMenuOpen(false);
+        setShowCustomAdd(false);
+      }
+      if (swatchPopoverRef.current && !swatchPopoverRef.current.contains(target)) {
+        setEditingSwatchLayerId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   const vinylProduct = useMemo(
-    () => catalog.find((p) => p.code === 'ECO-010') || CATALOG_V4_SEED.find((p) => p.code === 'ECO-010')!,
+    () =>
+      catalog.find((p) => p.code === 'ECO-010') ||
+      CATALOG_V4_SEED.find((p) => p.code === 'ECO-010')!,
+    [catalog]
+  );
+
+  const printedLaminatedProduct = useMemo(
+    () =>
+      catalog.find((p) => p.code === 'ECO-012') ||
+      CATALOG_V4_SEED.find((p) => p.code === 'ECO-012')!,
     [catalog]
   );
 
   const rigidOptions = useMemo(
     () =>
       RIGID_CODES.map(
-        (code) => catalog.find((p) => p.code === code) || CATALOG_V4_SEED.find((p) => p.code === code)
+        (code) =>
+          catalog.find((p) => p.code === code) || CATALOG_V4_SEED.find((p) => p.code === code)
       ).filter((p): p is CatalogProduct => Boolean(p)),
     [catalog]
   );
@@ -112,41 +159,71 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
     [rigidOptions, rigidCode]
   );
 
-  const calculation = useMemo(() => {
-    const widthM = normalizeToMeters(Math.max(0, Number(width) || 0), unit);
-    const heightM = normalizeToMeters(Math.max(0, Number(height) || 0), unit);
-    return calculateSignageVinyl({
-      widthM,
-      heightM,
+  const dimensionsM = useMemo(
+    () => ({
+      widthM: normalizeToMeters(Math.max(0, Number(width) || 0), unit),
+      heightM: normalizeToMeters(Math.max(0, Number(height) || 0), unit),
+    }),
+    [width, height, unit]
+  );
+
+  const calculation = useMemo(
+    () =>
+      calculateSignageVinyl({
+        widthM: dimensionsM.widthM,
+        heightM: dimensionsM.heightM,
+        quantity: Number(quantity) || 0,
+        rollWidthM: Number(rollWidthM) || 0,
+        gapM: Math.max(0, Number(gapMm) || 0) / 1000,
+        weedingWastePct: Math.max(0, Number(weedingWastePct) || 0),
+        vinylUnitPrice: vinylProduct.base_price,
+        layers,
+        rigid:
+          includeRigid && selectedRigid
+            ? {
+                productCode: selectedRigid.code,
+                name: selectedRigid.name,
+                sheetWidthM: selectedRigid.nominal_width_m || 1.22,
+                sheetHeightM: selectedRigid.nominal_height_m || 2.44,
+                unitPrice: selectedRigid.base_price,
+              }
+            : null,
+      }),
+    [
+      dimensionsM,
+      quantity,
+      rollWidthM,
+      gapMm,
+      weedingWastePct,
+      vinylProduct.base_price,
+      layers,
+      includeRigid,
+      selectedRigid,
+    ]
+  );
+
+  const activeLayerCount = layers.filter((l) => l.enabled).length;
+
+  const printedComparison = useMemo(() => {
+    if (!calculation.ok || activeLayerCount < 3) return null;
+    return compareCutVinylVsPrinted({
+      activeColorsCount: activeLayerCount,
+      vinylSubtotal: calculation.totalVinylSubtotal,
+      widthM: dimensionsM.widthM,
+      heightM: dimensionsM.heightM,
       quantity: Number(quantity) || 0,
       rollWidthM: Number(rollWidthM) || 0,
       gapM: Math.max(0, Number(gapMm) || 0) / 1000,
-      weedingWastePct: Math.max(0, Number(weedingWastePct) || 0),
-      vinylUnitPrice: vinylProduct.base_price,
-      layers,
-      rigid:
-        includeRigid && selectedRigid
-          ? {
-              productCode: selectedRigid.code,
-              name: selectedRigid.name,
-              sheetWidthM: selectedRigid.nominal_width_m || 1.22,
-              sheetHeightM: selectedRigid.nominal_height_m || 2.44,
-              unitPrice: selectedRigid.base_price,
-            }
-          : null,
+      printedUnitPrice: printedLaminatedProduct.base_price,
     });
   }, [
-    width,
-    height,
-    unit,
+    calculation,
+    activeLayerCount,
+    dimensionsM,
     quantity,
     rollWidthM,
     gapMm,
-    weedingWastePct,
-    vinylProduct.base_price,
-    layers,
-    includeRigid,
-    selectedRigid,
+    printedLaminatedProduct.base_price,
   ]);
 
   const applyPreset = (presetId: NomPresetId) => {
@@ -194,26 +271,27 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
     setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   };
 
-  const addLayer = () => {
+  const addLayerWithColor = (name: string, hex: string) => {
     setActivePreset('personalizado');
-    const unused = SIGNAGE_PALETTE.find(
-      (c) => !layers.some((l) => l.hex.toLowerCase() === c.hex.toLowerCase())
-    ) || { name: 'Color adicional', hex: '#EA580C' };
+    const cleanName = name.trim() || 'Color personalizado';
     setLayers((prev) => [
       ...prev,
       {
         id: makeLayerId(),
-        name: unused.name,
-        hex: unused.hex,
+        name: cleanName,
+        hex,
         mode: 'COVERAGE_PCT',
         coveragePct: 25,
         enabled: true,
       },
     ]);
+    setAddMenuOpen(false);
+    setShowCustomAdd(false);
   };
 
   const removeLayer = (id: string) => {
     setActivePreset('personalizado');
+    setEditingSwatchLayerId((prev) => (prev === id ? null : prev));
     setLayers((prev) => (prev.length > 1 ? prev.filter((l) => l.id !== id) : prev));
   };
 
@@ -248,14 +326,15 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
     }
 
     if (linesToSend.length === 0) {
-      onShowNotification?.('Activa al menos una capa de color o placa rígida para enviar al cotizador.', 'warning');
+      onShowNotification?.(
+        'Activa al menos una capa de color o placa rígida para enviar al cotizador.',
+        'warning'
+      );
       return;
     }
 
     onSendToQuote(linesToSend, `Señalización ${quantity} letreros ${sizeLabel}`);
   };
-
-  const activeLayerCount = layers.filter((l) => l.enabled).length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -270,7 +349,10 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
             Vinil por colores
           </h1>
           <p className="mt-2 text-sm sm:text-base text-[#475569] leading-relaxed">
-            Calcula el consumo real por cada color de vinil (<span className="font-mono font-bold text-[#166534]">ECO-010</span> · ${vinylProduct.base_price.toFixed(2)}/ml) y opcionalmente las hojas de sustrato rígido. Sube tu PDF o imagen para medir porcentajes localmente.
+            Calcula el consumo real por cada color de vinil (
+            <span className="font-mono font-bold text-[#166534]">ECO-010</span> · $
+            {vinylProduct.base_price.toFixed(2)}/ml) y opcionalmente las hojas de sustrato rígido.
+            Sube tu PDF o imagen para medir porcentajes localmente.
           </p>
         </div>
       </div>
@@ -295,7 +377,11 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
                 }`}
               >
                 <span>{preset.label}</span>
-                <span className={`text-[10px] font-normal ${isActive ? 'text-emerald-100' : 'text-slate-500'}`}>
+                <span
+                  className={`text-[10px] font-normal ${
+                    isActive ? 'text-emerald-100' : 'text-slate-500'
+                  }`}
+                >
                   {preset.description}
                 </span>
               </button>
@@ -397,11 +483,13 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
                           onChange={(e) => handleScanFile(scanFile, Number(e.target.value))}
                           className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-bold text-xs"
                         >
-                          {Array.from({ length: scanResult.pageCount }, (_, i) => i + 1).map((p) => (
-                            <option key={p} value={p}>
-                              {p} de {scanResult.pageCount}
-                            </option>
-                          ))}
+                          {Array.from({ length: scanResult.pageCount }, (_, i) => i + 1).map(
+                            (p) => (
+                              <option key={p} value={p}>
+                                {p} de {scanResult.pageCount}
+                              </option>
+                            )
+                          )}
                         </select>
                       </div>
                     )}
@@ -535,15 +623,15 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
               </div>
             </div>
 
-            {/* Sustrato rígido opcional */}
+            {/* Sustrato rígido opcional (un solo checkbox limpio) */}
             <div className="pt-3 border-t border-slate-100 flex flex-col gap-2.5">
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer select-none w-fit">
                 <input
                   type="checkbox"
                   checked={includeRigid}
                   onChange={(e) => setIncludeRigid(e.target.checked)}
+                  className="w-4 h-4 accent-[#166534] rounded cursor-pointer"
                 />
-                <Square className="w-3.5 h-3.5 text-[#166534]" />
                 <span>Incluir placa rígida</span>
               </label>
 
@@ -555,7 +643,8 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
                 >
                   {rigidOptions.map((rig) => (
                     <option key={rig.code} value={rig.code}>
-                      {rig.code} · {rig.name} ({rig.nominal_width_m || 1.22}×{rig.nominal_height_m || 2.44} m) — ${rig.base_price.toFixed(2)}/Hoja
+                      {rig.code} · {rig.name} ({rig.nominal_width_m || 1.22}×
+                      {rig.nominal_height_m || 2.44} m) — ${rig.base_price.toFixed(2)}/Hoja
                     </option>
                   ))}
                 </select>
@@ -569,7 +658,10 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
                     {calculation.rigid.efficiencyPct.toFixed(1)}%)
                   </span>
                   <span className="font-mono font-bold">
-                    ${calculation.rigid.estimatedSubtotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}
+                    $
+                    {calculation.rigid.estimatedSubtotal.toLocaleString('es-MX', {
+                      minimumFractionDigits: 2,
+                    })}
                   </span>
                 </div>
               )}
@@ -577,24 +669,98 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
           </div>
         </div>
 
-        {/* Columna derecha: Tabla de resultados por color y envío a Cotizador */}
+        {/* Columna derecha: Tabla compacta sin scroll horizontal y comparativa */}
         <div className="lg:col-span-7 flex flex-col gap-5">
-          <div className="bg-white rounded-2xl border border-[#E4EAE5] shadow-xs overflow-hidden">
-            <div className="px-5 py-4 bg-[#F8FAF8] border-b border-[#E4EAE5] flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-white rounded-2xl border border-[#E4EAE5] shadow-xs overflow-visible">
+            <div className="px-4 sm:px-5 py-3.5 bg-[#F8FAF8] border-b border-[#E4EAE5] rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold text-[#0F5132]">Desglose por color de vinil</h2>
                 <p className="text-[11px] text-slate-500">
                   {activeLayerCount} capa(s) activa(s) · Merma depilado/corte: {weedingWastePct}%
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={addLayer}
-                className="px-3 py-1.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Agregar color
-              </button>
+
+              {/* Popover selector directo de color en 1 clic */}
+              <div className="relative" ref={addMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddMenuOpen((prev) => !prev);
+                    setShowCustomAdd(false);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Agregar color</span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+                </button>
+
+                {addMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 z-30 flex flex-col gap-2.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Elige un color de vinil
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {VINYL_SWATCH_PALETTE.map((swatch) => (
+                        <button
+                          key={swatch.name}
+                          type="button"
+                          onClick={() => addLayerWithColor(swatch.name, swatch.hex)}
+                          className="flex items-center gap-2 px-2 py-1.5 rounded-xl border border-slate-100 hover:border-[#166534] hover:bg-[#F0FDF4] text-left transition-colors cursor-pointer"
+                        >
+                          <span
+                            className={`w-4 h-4 rounded-full shrink-0 border ${
+                              isLightHex(swatch.hex) ? 'border-slate-300' : 'border-black/15'
+                            }`}
+                            style={{ backgroundColor: swatch.hex }}
+                          />
+                          <span className="text-[11px] font-semibold text-slate-700 truncate">
+                            {swatch.name}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100">
+                      {!showCustomAdd ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowCustomAdd(true)}
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-dashed border-slate-300 text-[11px] font-bold text-[#166534] flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Color personalizado</span>
+                        </button>
+                      ) : (
+                        <div className="flex flex-col gap-2">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="color"
+                              value={customHex}
+                              onChange={(e) => setCustomHex(e.target.value)}
+                              className="w-8 h-8 rounded-lg border border-slate-200 cursor-pointer p-0.5 shrink-0"
+                            />
+                            <input
+                              type="text"
+                              value={customName}
+                              onChange={(e) => setCustomName(e.target.value)}
+                              placeholder="Nombre del color"
+                              className="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold focus:outline-none focus:border-[#166534]"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addLayerWithColor(customName, customHex)}
+                            className="w-full py-1.5 rounded-lg bg-[#166534] hover:bg-[#14532D] text-white text-xs font-bold cursor-pointer"
+                          >
+                            Agregar color personalizado
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {!calculation.ok && (
@@ -604,48 +770,93 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
               </div>
             )}
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] text-left border-collapse text-xs">
+            {/* Tabla compacta que cabe completa sin scroll horizontal */}
+            <div className="w-full overflow-x-auto sm:overflow-visible">
+              <table className="w-full table-fixed text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-bold text-slate-500">
-                    <th className="py-2.5 px-3">Color</th>
-                    <th className="py-2.5 px-2 text-center">Modo</th>
-                    <th className="py-2.5 px-2 text-center">% Cob.</th>
-                    <th className="py-2.5 px-2 text-right">m² Cons.</th>
-                    <th className="py-2.5 px-2 text-right">ml Rollo</th>
-                    <th className="py-2.5 px-3 text-right">Subtotal</th>
-                    <th className="py-2.5 px-2" />
+                    <th className="py-2 pl-3 pr-1.5 w-[35%]">Color</th>
+                    <th className="py-2 px-1 text-center w-[17%]">Modo</th>
+                    <th className="py-2 px-1 text-center w-[11%]">%</th>
+                    <th className="py-2 px-1.5 text-right w-[17%]">Consumo</th>
+                    <th className="py-2 px-1.5 text-right w-[14%]">Subtotal</th>
+                    <th className="py-2 pl-1 pr-2.5 text-center w-[6%]" aria-label="Eliminar" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {layers.map((layer, idx) => {
                     const resultLayer = calculation.ok ? calculation.layers[idx] : null;
+                    const isEditingThis = editingSwatchLayerId === layer.id;
+
                     return (
                       <tr key={layer.id} className={layer.enabled ? '' : 'opacity-45 bg-slate-50'}>
-                        <td className="py-2.5 px-3">
-                          <div className="flex items-center gap-2">
+                        <td className="py-2 pl-3 pr-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0 relative">
                             <input
                               type="checkbox"
                               checked={layer.enabled}
                               onChange={(e) => updateLayer(layer.id, { enabled: e.target.checked })}
+                              className="w-3.5 h-3.5 accent-[#166534] shrink-0 cursor-pointer"
                             />
-                            <input
-                              type="color"
-                              value={layer.hex}
-                              onChange={(e) => updateLayer(layer.id, { hex: e.target.value })}
-                              className="w-6 h-6 rounded-full border border-slate-300 cursor-pointer p-0 bg-transparent shrink-0"
-                              title="Cambiar tono"
-                            />
-                            <div className="min-w-0">
+                            <div className="relative shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingSwatchLayerId(isEditingThis ? null : layer.id)
+                                }
+                                title="Cambiar color"
+                                className={`w-5 h-5 rounded-md border shadow-2xs cursor-pointer block transition-transform hover:scale-105 ${
+                                  isLightHex(layer.hex) ? 'border-slate-300' : 'border-black/20'
+                                }`}
+                                style={{ backgroundColor: layer.hex }}
+                              />
+                              {isEditingThis && (
+                                <div
+                                  ref={swatchPopoverRef}
+                                  className="absolute left-0 top-7 w-52 bg-white rounded-xl border border-slate-200 shadow-xl p-2.5 z-30 flex flex-col gap-2"
+                                >
+                                  <div className="grid grid-cols-5 gap-1.5">
+                                    {VINYL_SWATCH_PALETTE.map((sw) => (
+                                      <button
+                                        key={sw.name}
+                                        type="button"
+                                        title={sw.name}
+                                        onClick={() => {
+                                          updateLayer(layer.id, { name: sw.name, hex: sw.hex });
+                                          setEditingSwatchLayerId(null);
+                                        }}
+                                        className={`w-7 h-7 rounded-lg border cursor-pointer hover:scale-105 transition-transform ${
+                                          isLightHex(sw.hex) ? 'border-slate-300' : 'border-black/20'
+                                        }`}
+                                        style={{ backgroundColor: sw.hex }}
+                                      />
+                                    ))}
+                                  </div>
+                                  <label className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[10px] font-bold text-slate-600">
+                                    <span>Personalizado:</span>
+                                    <input
+                                      type="color"
+                                      value={layer.hex}
+                                      onChange={(e) =>
+                                        updateLayer(layer.id, { hex: e.target.value })
+                                      }
+                                      className="w-7 h-6 rounded border border-slate-200 cursor-pointer p-0"
+                                    />
+                                  </label>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
                               <input
                                 type="text"
                                 value={layer.name}
                                 onChange={(e) => updateLayer(layer.id, { name: e.target.value })}
-                                className="w-32 px-1.5 py-0.5 bg-transparent border-b border-dashed border-slate-300 focus:border-[#166534] focus:outline-none text-xs font-bold text-slate-800"
+                                className="w-full min-w-0 px-1 py-0.5 bg-transparent border-b border-dashed border-slate-300 focus:border-[#166534] focus:outline-none text-[11px] font-bold text-slate-800 truncate"
                               />
                               {resultLayer?.nestingColumns && resultLayer?.nestingRows && (
-                                <span className="block text-[9px] text-slate-400 font-mono">
-                                  {resultLayer.nestingColumns}×{resultLayer.nestingRows} en rollo
+                                <span className="block text-[9px] text-slate-400 font-mono leading-tight">
+                                  {resultLayer.nestingColumns}×{resultLayer.nestingRows} rollo
                                   {resultLayer.nestingRotated ? ' (90°)' : ''}
                                 </span>
                               )}
@@ -653,24 +864,29 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-2 text-center">
+                        <td className="py-2 px-1 text-center">
                           <select
                             value={layer.mode}
                             onChange={(e) => {
                               const mode = e.target.value as VinylLayerMode;
                               updateLayer(layer.id, {
                                 mode,
-                                coveragePct: mode === 'FULL_BACKGROUND' ? 100 : layer.coveragePct === 100 ? 35 : layer.coveragePct,
+                                coveragePct:
+                                  mode === 'FULL_BACKGROUND'
+                                    ? 100
+                                    : layer.coveragePct === 100
+                                    ? 35
+                                    : layer.coveragePct,
                               });
                             }}
-                            className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold"
+                            className="w-full px-1 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-semibold"
                           >
                             <option value="FULL_BACKGROUND">Fondo</option>
-                            <option value="COVERAGE_PCT">% Cobertura</option>
+                            <option value="COVERAGE_PCT">% Cob.</option>
                           </select>
                         </td>
 
-                        <td className="py-2.5 px-2 text-center">
+                        <td className="py-2 px-1 text-center">
                           <input
                             type="number"
                             min="1"
@@ -681,29 +897,40 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
                             onChange={(e) =>
                               updateLayer(layer.id, { coveragePct: Number(e.target.value) })
                             }
-                            className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold text-center disabled:opacity-50"
+                            className="w-full px-1 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-mono font-bold text-center disabled:opacity-50"
                           />
                         </td>
 
-                        <td className="py-2.5 px-2 text-right font-mono text-slate-700 whitespace-nowrap">
-                          {resultLayer ? `${resultLayer.consumedAreaM2.toFixed(2)} m²` : '—'}
+                        <td className="py-2 px-1.5 text-right font-mono leading-tight whitespace-nowrap">
+                          {resultLayer ? (
+                            <>
+                              <span className="block text-[10px] text-slate-500">
+                                {resultLayer.consumedAreaM2.toFixed(2)} m²
+                              </span>
+                              <span className="block text-[11px] font-bold text-[#166534]">
+                                {resultLayer.linearMeters.toFixed(2)} ml
+                              </span>
+                            </>
+                          ) : (
+                            '—'
+                          )}
                         </td>
-                        <td className="py-2.5 px-2 text-right font-mono font-bold text-[#166534] whitespace-nowrap">
-                          {resultLayer ? `${resultLayer.linearMeters.toFixed(2)} ml` : '—'}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-black text-slate-900 whitespace-nowrap">
+
+                        <td className="py-2 px-1.5 text-right font-mono font-black text-[11px] text-slate-900 whitespace-nowrap">
                           {resultLayer
                             ? `$${resultLayer.estimatedSubtotal.toLocaleString('es-MX', {
                                 minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
                               })}`
                             : '—'}
                         </td>
-                        <td className="py-2.5 px-2 text-right">
+
+                        <td className="py-2 pl-1 pr-2.5 text-center">
                           <button
                             type="button"
                             onClick={() => removeLayer(layer.id)}
                             disabled={layers.length === 1}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 cursor-pointer"
+                            className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 cursor-pointer inline-flex items-center justify-center"
                             title="Quitar color"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -765,7 +992,11 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10 text-xs text-emerald-100/80">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#20C997] shrink-0" />
-                Precios base antes de IVA ({includeRigid && calculation.ok && calculation.rigid ? `incluye ${calculation.rigid.purchaseSheets} hoja(s) ${calculation.rigid.productCode}` : 'solo vinil de recorte'}).
+                Precios base antes de IVA (
+                {includeRigid && calculation.ok && calculation.rigid
+                  ? `incluye ${calculation.rigid.purchaseSheets} hoja(s) ${calculation.rigid.productCode}`
+                  : 'solo vinil de recorte'}
+                ).
               </span>
 
               {onSendToQuote && (
@@ -781,6 +1012,53 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
               )}
             </div>
           </div>
+
+          {/* Comparativa automática Recorte vs. Impreso (3+ colores activos) */}
+          {printedComparison && (
+            <div
+              className={`rounded-2xl border p-4 flex items-start gap-3 text-xs leading-relaxed ${
+                printedComparison.printedIsCheaper
+                  ? 'bg-amber-50 border-amber-200 text-amber-950'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+              }`}
+            >
+              <div
+                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                  printedComparison.printedIsCheaper
+                    ? 'bg-amber-100 text-amber-700'
+                    : 'bg-emerald-100 text-[#166534]'
+                }`}
+              >
+                <Lightbulb className="w-4 h-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold">
+                  Tip: con <strong>{printedComparison.activeColorsCount} colores</strong> en vinil de
+                  recorte (ECO-010) son{' '}
+                  <strong className="font-mono">
+                    $
+                    {printedComparison.vinylSubtotal.toLocaleString('es-MX', {
+                      minimumFractionDigits: 2,
+                    })}
+                  </strong>
+                  ; en <strong>Vinil Impreso Laminado (ECO-012)</strong> ({printedComparison.printedAreaM2.toFixed(2)}{' '}
+                  m² × ${printedComparison.printedUnitPrice.toFixed(2)}/m²) serían{' '}
+                  <strong className="font-mono">
+                    $
+                    {printedComparison.printedSubtotal.toLocaleString('es-MX', {
+                      minimumFractionDigits: 2,
+                    })}
+                  </strong>
+                  .
+                </p>
+                <p className="mt-1 text-[11px] opacity-85">
+                  {printedComparison.printedIsCheaper
+                    ? `Impreso laminado ahorra $${Math.abs(printedComparison.difference).toLocaleString('es-MX', { minimumFractionDigits: 2 })} antes de IVA en este tiraje (sin contar tiempo de depilado).`
+                    : `Vinil de recorte resulta $${Math.abs(printedComparison.difference).toLocaleString('es-MX', { minimumFractionDigits: 2 })} más económico antes de IVA en este tiraje.`}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

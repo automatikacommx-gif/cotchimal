@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CATALOG_V4_SEED } from '../data/catalogV4Seed';
 import { roundHalfUp } from './commercialPricingEngine';
-import { calculateSignageVinyl } from './signageVinylEngine';
+import { calculateSignageVinyl, compareCutVinylVsPrinted } from './signageVinylEngine';
 
 const byCode = (code: string) => {
   const found = CATALOG_V4_SEED.find((p) => p.code === code);
@@ -111,4 +111,37 @@ test('3. Integración con sustrato rígido (20 piezas de 30×40 cm en PVC 3 mm R
   assert.equal(res.rigid.purchaseSheets, 1);
   assert.equal(res.rigid.estimatedSubtotal, 840);
   assert.equal(res.grandTotalSubtotal, roundHalfUp(res.totalVinylSubtotal + 840, 2));
+});
+
+test('4. Comparativa automática recorte vs impreso (ECO-012) con 3+ colores activos', () => {
+  const eco12 = byCode('ECO-012'); // $290/m²
+  assert.equal(
+    compareCutVinylVsPrinted({
+      activeColorsCount: 2,
+      vinylSubtotal: 2000,
+      widthM: 0.3,
+      heightM: 0.4,
+      quantity: 20,
+      rollWidthM: 0.61,
+      printedUnitPrice: eco12.base_price,
+    }),
+    null
+  );
+
+  const comp = compareCutVinylVsPrinted({
+    activeColorsCount: 3,
+    vinylSubtotal: 3000,
+    widthM: 0.3,
+    heightM: 0.4,
+    quantity: 20,
+    rollWidthM: 0.61,
+    gapM: 0.005,
+    printedUnitPrice: eco12.base_price,
+  });
+  assert.ok(comp);
+  // 2 cols × 10 filas -> L = 4.045 m -> A = 0.61 * 4.045 = 2.46745 -> 2.47 m²
+  assert.equal(comp.printedAreaM2, 2.47);
+  assert.equal(comp.printedSubtotal, roundHalfUp(2.47 * 290, 2));
+  assert.equal(comp.printedIsCheaper, true);
+  assert.equal(comp.difference, roundHalfUp(3000 - comp.printedSubtotal, 2));
 });

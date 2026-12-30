@@ -109,6 +109,71 @@ export const SIGNAGE_PALETTE: Array<{ name: string; hex: string }> = [
   { name: 'Gris', hex: '#6B7280' },
 ];
 
+/** Paleta ampliada para selección manual de vinil de recorte (incluye Plata y Dorado). */
+export const VINYL_SWATCH_PALETTE: Array<{ name: string; hex: string }> = [
+  { name: 'Amarillo Tráfico', hex: '#FACC15' },
+  { name: 'Negro', hex: '#111827' },
+  { name: 'Blanco', hex: '#FFFFFF' },
+  { name: 'Rojo', hex: '#DC2626' },
+  { name: 'Verde', hex: '#16A34A' },
+  { name: 'Azul', hex: '#2563EB' },
+  { name: 'Naranja', hex: '#EA580C' },
+  { name: 'Gris', hex: '#6B7280' },
+  { name: 'Plata', hex: '#9CA3AF' },
+  { name: 'Dorado', hex: '#D4AF37' },
+];
+
+export interface PrintedComparisonResult {
+  activeColorsCount: number;
+  vinylSubtotal: number;
+  printedAreaM2: number;
+  printedUnitPrice: number;
+  printedSubtotal: number;
+  difference: number;
+  printedIsCheaper: boolean;
+}
+
+/**
+ * Compara el costo del vinil de recorte contra imprimir el mismo tiraje en
+ * Vinil impreso + laminado (ECO-012) con acomodo en rollo (solo cuando hay 3+ colores activos).
+ */
+export function compareCutVinylVsPrinted(params: {
+  activeColorsCount: number;
+  vinylSubtotal: number;
+  widthM: number;
+  heightM: number;
+  quantity: number;
+  rollWidthM: number;
+  gapM?: number;
+  printedUnitPrice: number;
+}): PrintedComparisonResult | null {
+  if (params.activeColorsCount < 3) return null;
+  const nesting = calculateRollNesting({
+    rollNominalWidthM: params.rollWidthM,
+    shape: 'RECTANGULAR',
+    pieceWidthM: params.widthM,
+    pieceHeightM: params.heightM,
+    gapM: params.gapM ?? 0.005,
+    quantity: params.quantity,
+    allowRotation: true,
+  });
+  if (nesting.ok === false) return null;
+
+  const printedAreaM2 = roundHalfUp(nesting.consumedAreaM2, 2);
+  const printedSubtotal = roundHalfUp(printedAreaM2 * params.printedUnitPrice, 2);
+  const difference = roundHalfUp(params.vinylSubtotal - printedSubtotal, 2);
+
+  return {
+    activeColorsCount: params.activeColorsCount,
+    vinylSubtotal: roundHalfUp(params.vinylSubtotal, 2),
+    printedAreaM2,
+    printedUnitPrice: params.printedUnitPrice,
+    printedSubtotal,
+    difference,
+    printedIsCheaper: printedSubtotal < params.vinylSubtotal,
+  };
+}
+
 export const NOM_PRESETS: Array<{
   id: NomPresetId;
   label: string;
