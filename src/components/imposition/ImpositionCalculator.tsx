@@ -18,6 +18,7 @@ import {
   ChevronUp
 } from 'lucide-react';
 import { PreloadedQuoteLine, SignageVinylCalculator } from '../SignageVinylCalculator';
+import { RollImpositionCalculator } from './RollImpositionCalculator';
 import {
   calculateSheetPaperCost,
   getNetPricePerMillar,
@@ -68,7 +69,7 @@ export const ImpositionCalculator: React.FC<ImpositionCalculatorProps> = ({
   onSendSignageToQuote,
   onShowNotification,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'offset' | 'signage'>('offset');
+  const [activeSubTab, setActiveSubTab] = useState<'offset' | 'roll' | 'signage'>('offset');
 
   // Medidas de la pieza (final) en cm
   const [pieceWidth, setPieceWidth] = useState<number>(9);
@@ -269,7 +270,20 @@ Pliegos calculados para ${targetRunQuantity} piezas: ${calculation.sheetsNeededN
           }`}
         >
           <LayoutGrid className="w-4 h-4" />
-          <span>Imposición Offset / Empaque</span>
+          <span>Pliego (Offset / Digital)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('roll')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+            activeSubTab === 'roll'
+              ? 'bg-[#166534] text-white shadow-sm'
+              : 'text-slate-600 hover:bg-[#EFF5F0]'
+          }`}
+        >
+          <Scissors className="w-4 h-4" />
+          <span>Rollo (Vinil / Gran Formato)</span>
         </button>
 
         <button
@@ -286,7 +300,12 @@ Pliegos calculados para ${targetRunQuantity} piezas: ${calculation.sheetsNeededN
         </button>
       </div>
 
-      {activeSubTab === 'signage' ? (
+      {activeSubTab === 'roll' ? (
+        <RollImpositionCalculator
+          onSendToQuote={onSendSignageToQuote}
+          onShowNotification={onShowNotification}
+        />
+      ) : activeSubTab === 'signage' ? (
         <SignageVinylCalculator
           onSendToQuote={onSendSignageToQuote}
           onShowNotification={onShowNotification}
