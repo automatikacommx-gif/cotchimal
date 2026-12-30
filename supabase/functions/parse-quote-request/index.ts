@@ -1,6 +1,6 @@
 // Supabase Edge Function: parse-quote-request
 // Analiza mensajes de WhatsApp y/o archivos PDF/imagen usando Gemini Flash Latest
-// (con fallback automático a gemini-2.5-flash-lite si devuelve 404, 429 o 503)
+// (con fallback automático a gemini-flash-lite-latest si devuelve 404, 429 o 503)
 // para extraer partidas estructuradas empatadas contra el Tarifario v4.
 // Secret requerido: GEMINI_API_KEY (configurar con `supabase secrets set GEMINI_API_KEY=...`)
 
@@ -58,7 +58,7 @@ async function callGeminiJson(
   apiKey: string,
   parts: Array<Record<string, unknown>>
 ): Promise<{ parsed: any } | { errorResponse: Response }> {
-  const modelsToTry = ['gemini-flash-latest', 'gemini-2.5-flash-lite'];
+  const modelsToTry = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
   const requestBody = JSON.stringify({
     contents: [{ role: 'user', parts }],
     generationConfig: {
@@ -70,6 +70,7 @@ async function callGeminiJson(
   let geminiRes: Response | null = null;
   let lastErrorText = '';
   let usedModel = modelsToTry[0];
+  const attemptedStatuses: number[] = [];
 
   for (let i = 0; i < modelsToTry.length; i++) {
     usedModel = modelsToTry[i];
@@ -87,6 +88,7 @@ async function callGeminiJson(
       break;
     }
 
+    attemptedStatuses.push(geminiRes.status);
     lastErrorText = await geminiRes.text();
     console.error(`Error de API Gemini (${usedModel}):`, geminiRes.status, lastErrorText);
 
@@ -94,11 +96,35 @@ async function callGeminiJson(
     if (!FALLBACK_STATUS_CODES.has(geminiRes.status) || i === modelsToTry.length - 1) {
       break;
     }
-    console.warn(`Modelo ${usedModel} devolvió ${geminiRes.status}; reintentando con ${modelsToTry[i + 1]}...`);
+    if (geminiRes.status === 503) {
+      console.warn(
+        `Modelo ${usedModel} devolvió 503; esperando 2s antes de reintentar con ${modelsToTry[i + 1]}...`
+      );
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    } else {
+      console.warn(
+        `Modelo ${usedModel} devolvió ${geminiRes.status}; reintentando con ${modelsToTry[i + 1]}...`
+      );
+    }
   }
 
   if (!geminiRes || !geminiRes.ok) {
     const status = geminiRes ? geminiRes.status : 500;
+    const allUnavailable =
+      attemptedStatuses.length === modelsToTry.length &&
+      attemptedStatuses.every((code) => code === 503);
+
+    if (allUnavailable) {
+      return {
+        errorResponse: jsonResponse(
+          {
+            error: 'Gemini está saturado temporalmente, intenta de nuevo en unos segundos',
+          },
+          503
+        ),
+      };
+    }
+
     return {
       errorResponse: jsonResponse(
         {
