@@ -1,6 +1,6 @@
 // Supabase Edge Function: parse-quote-request
 // Analiza mensajes de WhatsApp y/o archivos PDF/imagen usando Gemini Flash Latest
-// (con fallback automático a gemini-2.5-flash-lite si devuelve 404)
+// (con fallback automático a gemini-2.5-flash-lite si devuelve 404, 429 o 503)
 // para extraer partidas estructuradas empatadas contra el Tarifario v4.
 // Secret requerido: GEMINI_API_KEY (configurar con `supabase secrets set GEMINI_API_KEY=...`)
 
@@ -52,6 +52,8 @@ interface RequestPayload {
   currentPapers?: CurrentPaperItem[];
 }
 
+const FALLBACK_STATUS_CODES = new Set([404, 429, 503]);
+
 async function callGeminiJson(
   apiKey: string,
   parts: Array<Record<string, unknown>>
@@ -88,11 +90,11 @@ async function callGeminiJson(
     lastErrorText = await geminiRes.text();
     console.error(`Error de API Gemini (${usedModel}):`, geminiRes.status, lastErrorText);
 
-    // Solo hacer fallback automático si el modelo principal devuelve 404
-    if (geminiRes.status !== 404 || i === modelsToTry.length - 1) {
+    // Fallback automático si el modelo principal devuelve 404, 429 (rate limit) o 503 (high demand)
+    if (!FALLBACK_STATUS_CODES.has(geminiRes.status) || i === modelsToTry.length - 1) {
       break;
     }
-    console.warn(`Modelo ${usedModel} devolvió 404; reintentando con ${modelsToTry[i + 1]}...`);
+    console.warn(`Modelo ${usedModel} devolvió ${geminiRes.status}; reintentando con ${modelsToTry[i + 1]}...`);
   }
 
   if (!geminiRes || !geminiRes.ok) {
