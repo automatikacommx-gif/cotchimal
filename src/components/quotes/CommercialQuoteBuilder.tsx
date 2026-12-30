@@ -4,6 +4,7 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  ClipboardList,
   Grid2x2,
   Plus,
   Save,
@@ -270,10 +271,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   const [activeSection, setActiveSection] = useState<CommercialSectionId>('all');
   const [productSearch, setProductSearch] = useState<string>('');
   const [newProductCode, setNewProductCode] = useState<string>('ECO-003');
-  const [lines, setLines] = useState<DraftLine[]>(() => {
-    const starter = CATALOG_V4_SEED.find((p) => p.code === 'ECO-003') || CATALOG_V4_SEED[0];
-    return [makeDefaultLine(starter)];
-  });
+  const [lines, setLines] = useState<DraftLine[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -419,6 +417,9 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   }, [lines, productMap, products]);
 
   const { calculation, calcError } = useMemo(() => {
+    if (lines.length === 0) {
+      return { calculation: null, calcError: null };
+    }
     try {
       const engineLines: CommercialLineInput[] = lines.map((line) => {
         const product = productMap.get(line.productCode) || products[0];
@@ -550,6 +551,10 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   const handleSave = async (isDraft: boolean) => {
     if (!selectedClientId) {
       onShowNotification('Selecciona un cliente registrado antes de guardar.', 'error');
+      return;
+    }
+    if (lines.length === 0) {
+      onShowNotification('Agrega al menos una partida antes de guardar la cotización.', 'error');
       return;
     }
     if (!calculation) {
@@ -835,6 +840,16 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
 
       {/* Partidas */}
       <div className="flex flex-col gap-3">
+        {lines.length === 0 && (
+          <div className="bg-white/70 rounded-2xl border-2 border-dashed border-[#C9DDD0] px-6 py-10 flex flex-col items-center justify-center text-center gap-2.5">
+            <div className="w-11 h-11 rounded-2xl bg-[#EFF5F0] text-[#166534] flex items-center justify-center">
+              <ClipboardList className="w-5 h-5" />
+            </div>
+            <p className="text-xs sm:text-sm font-medium text-slate-600 max-w-md leading-relaxed">
+              Aún no hay partidas en esta cotización. Selecciona un producto arriba y presiona &apos;+ Agregar partida&apos;, o usa el importador con IA.
+            </p>
+          </div>
+        )}
         {lines.map((line, idx) => {
           const prod = productMap.get(line.productCode) || products[0];
           const computed = calculation?.lines[idx];
@@ -922,8 +937,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRemoveLine(line.uid)}
-                    disabled={lines.length === 1}
-                    className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-30 cursor-pointer"
+                    className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
                     title="Eliminar partida"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -1930,17 +1944,17 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              disabled={isSubmitting || Boolean(calcError)}
+              disabled={isSubmitting || lines.length === 0 || Boolean(calcError)}
               onClick={() => handleSave(true)}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Save className="w-4 h-4" /> Guardar Borrador
             </button>
             <button
               type="button"
-              disabled={isSubmitting || Boolean(calcError)}
+              disabled={isSubmitting || lines.length === 0 || Boolean(calcError)}
               onClick={() => handleSave(false)}
-              className="px-6 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+              className="px-6 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <CheckCircle2 className="w-4 h-4" />
               {isSubmitting ? 'Guardando...' : 'Generar Cotización v4'}
