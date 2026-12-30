@@ -1,16 +1,13 @@
 import React from 'react';
 import logoChimal from '../assets/logo-chimal.jpg';
-import { useAuth } from '../context/AuthContext';
 import { 
   LayoutDashboard, 
   Calculator, 
   LayoutGrid,
   Users, 
   CheckSquare, 
-  Settings, 
   CheckCircle,
-  PlusCircle,
-  LogOut
+  PlusCircle
 } from 'lucide-react';
 
 export type NavTab = 'resumen' | 'cotizar' | 'imposicion' | 'clientes' | 'gestion' | 'ajustes';
@@ -22,7 +19,6 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onQuickQuote }) => {
-  const { signOut } = useAuth();
   const navItems = [
     { id: 'resumen' as NavTab, label: 'Resumen', icon: LayoutDashboard },
     { id: 'cotizar' as NavTab, label: 'Cotizar', icon: Calculator },
@@ -50,10 +46,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onQuic
           <div className="p-3 bg-white rounded-xl border border-[#DEE4DF] flex items-center justify-between shadow-[0_1px_6px_rgba(0,0,0,0.03)]">
             <div className="flex flex-col">
               <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">
-                Planta Litográfica
+                GRUPO CHIMAL
               </span>
               <span className="text-xs font-bold text-slate-800">
-                Taller Principal CDMX
+                Planta Toluca, Edo. Méx.
               </span>
             </div>
             <span className="h-2.5 w-2.5 rounded-full bg-[#198754] animate-pulse" title="Planta en línea"></span>
@@ -94,31 +90,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onQuic
         </nav>
       </div>
 
-      {/* Footer Info & Workshop Telemetry */}
+      {/* Footer Info */}
       <div className="px-4 flex flex-col gap-3">
-        <div className="bg-white p-3.5 rounded-xl border border-[#DEE4DF] flex flex-col gap-1.5 shadow-[0_1px_6px_rgba(0,0,0,0.03)]">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-500 font-semibold uppercase text-[10px]">
-              Stock Papel Bond
-            </span>
-            <span className="text-[#198754] font-bold">92%</span>
-          </div>
-          <div className="w-full bg-[#DEE4DF] h-1.5 rounded-full overflow-hidden">
-            <div className="bg-[#198754] h-full w-[92%] rounded-full"></div>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            void signOut();
-          }}
-          className="w-full py-2.5 px-3.5 rounded-xl bg-white border border-[#DEE4DF] hover:bg-red-50 hover:border-red-200 text-slate-600 hover:text-red-600 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Cerrar sesión</span>
-        </button>
-
         <div className="flex items-center justify-between px-2 text-slate-500 text-[11px]">
           <span>v2.6.4 Enterprise</span>
           <span className="flex items-center gap-1 text-[#198754] font-semibold">

@@ -50,6 +50,8 @@ export function AppContent() {
 
   // Estados de datos
   const [clients, setClients] = useState<Client[]>([]);
+  const [pendingQuotes, setPendingQuotes] = useState<Quote[]>([]);
+  const [hasConnectionError, setHasConnectionError] = useState(false);
   const [clientToEdit, setClientToEdit] = useState<Client | null>(null);
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
   const [quoteDetail, setQuoteDetail] = useState<Quote | null>(null);
@@ -94,8 +96,26 @@ export function AppContent() {
     setClients(data);
   };
 
+  const refreshPendingQuotes = async () => {
+    try {
+      const { data, error } = await quoteService.getQuotes();
+      if (error) {
+        setHasConnectionError(true);
+      } else {
+        setHasConnectionError(false);
+      }
+      const pending = (data || []).filter(
+        (q) => q.status === 'enviada' || q.status === 'negociacion'
+      );
+      setPendingQuotes(pending);
+    } catch {
+      setHasConnectionError(true);
+    }
+  };
+
   useEffect(() => {
     refreshClients();
+    refreshPendingQuotes();
   }, []);
 
   const handleQuickQuote = () => {
@@ -170,12 +190,14 @@ export function AppContent() {
     showNotification(`Cotización ${newQuote.quote_number} registrada en Supabase`, 'success');
     setQuoteDetail(newQuote);
     setActiveTab('gestion');
+    void refreshPendingQuotes();
   };
 
   const handleQuoteStatusUpdated = (id: string, newStatus: QuoteStatus) => {
     if (quoteDetail && quoteDetail.id === id) {
       setQuoteDetail({ ...quoteDetail, status: newStatus });
     }
+    void refreshPendingQuotes();
   };
 
   return (
@@ -211,6 +233,12 @@ export function AppContent() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onQuickQuote={handleQuickQuote}
+        pendingQuotes={pendingQuotes}
+        hasConnectionError={hasConnectionError}
+        onSelectQuote={(q) => setQuoteDetail(q)}
+        onRefreshPendingQuotes={() => {
+          void refreshPendingQuotes();
+        }}
       />
 
       {/* Main View Container */}
