@@ -110,17 +110,20 @@ async function callGeminiJson(
 
   if (!geminiRes || !geminiRes.ok) {
     const status = geminiRes ? geminiRes.status : 500;
-    const allUnavailable =
+    const allOverloaded =
       attemptedStatuses.length === modelsToTry.length &&
-      attemptedStatuses.every((code) => code === 503);
+      attemptedStatuses.every((code) => code === 503 || code === 429);
 
-    if (allUnavailable) {
+    if (allOverloaded) {
       return {
         errorResponse: jsonResponse(
           {
-            error: 'Gemini está saturado temporalmente, intenta de nuevo en unos segundos',
+            ok: false,
+            errorCode: 'AI_OVERLOADED',
+            error:
+              'El servicio de IA está saturado en este momento. Por favor, intenta de nuevo en unos segundos.',
           },
-          503
+          200
         ),
       };
     }

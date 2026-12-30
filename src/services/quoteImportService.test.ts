@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CATALOG_V4_SEED } from '../data/catalogV4Seed';
 import {
+  AI_OVERLOADED_USER_MESSAGE,
   buildCatalogSummary,
+  isAiOverloadedError,
   mapImportedItemsToPreloadedLines,
+  resolveAiFunctionError,
 } from './quoteImportService';
 
 test('1. buildCatalogSummary genera arreglo compacto con code, name, billing_unit y category', () => {
@@ -102,4 +105,28 @@ test('2. mapImportedItemsToPreloadedLines convierte nesting (m->cm), m², ml y o
   assert.equal(lines[2].productCode, 'DTF-001');
   assert.equal(lines[2].linearLength, 2.5);
   assert.equal(lines[2].linearMode, 'FRACTIONAL');
+});
+
+test('3. resolveAiFunctionError detecta AI_OVERLOADED (HTTP 200) y oculta errores técnicos non-2xx', () => {
+  const overloaded = resolveAiFunctionError(
+    {
+      ok: false,
+      errorCode: 'AI_OVERLOADED',
+      error: 'El servicio de IA está saturado en este momento. Por favor, intenta de nuevo en unos segundos.',
+    },
+    null
+  );
+  assert.ok(overloaded);
+  assert.equal(isAiOverloadedError(overloaded), true);
+  assert.equal(overloaded.message, AI_OVERLOADED_USER_MESSAGE);
+
+  const non2xx = resolveAiFunctionError(null, {
+    message: 'Edge Function returned a non-2xx status code',
+  });
+  assert.ok(non2xx);
+  assert.equal(isAiOverloadedError(non2xx), true);
+  assert.equal(non2xx.message, AI_OVERLOADED_USER_MESSAGE);
+
+  const genericOk = resolveAiFunctionError({ items: [] }, null);
+  assert.equal(genericOk, null);
 });

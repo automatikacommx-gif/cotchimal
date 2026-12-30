@@ -7,6 +7,7 @@ import {
   Grid2x2,
   Loader2,
   MessageSquareText,
+  RefreshCw,
   Sparkles,
   Trash2,
   Upload,
@@ -15,8 +16,10 @@ import {
 } from 'lucide-react';
 import { getBillingUnitLabel } from '../engine/commercialPricingEngine';
 import {
+  AI_OVERLOADED_USER_MESSAGE,
   ImportedClientHint,
   ImportedQuoteItem,
+  isAiOverloadedError,
   mapImportedItemsToPreloadedLines,
   parseQuoteRequest,
 } from '../services/quoteImportService';
@@ -58,6 +61,7 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
 
   const [analyzing, setAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isOverloaded, setIsOverloaded] = useState(false);
 
   const [projectTitle, setProjectTitle] = useState('');
   const [clientHint, setClientHint] = useState<ImportedClientHint | undefined>(undefined);
@@ -68,11 +72,13 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
   const resetAndClose = () => {
     if (analyzing) return;
     setErrorMsg(null);
+    setIsOverloaded(false);
     onClose();
   };
 
   const handleAnalyze = async () => {
     setErrorMsg(null);
+    setIsOverloaded(false);
     if (!whatsappText.trim() && !selectedFile) {
       setErrorMsg('Pega un mensaje de WhatsApp o sube un PDF/imagen para analizar.');
       return;
@@ -106,7 +112,13 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
         );
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Error analizando la solicitud con Gemini Flash.');
+      if (isAiOverloadedError(err)) {
+        setIsOverloaded(true);
+        setErrorMsg(AI_OVERLOADED_USER_MESSAGE);
+      } else {
+        setIsOverloaded(false);
+        setErrorMsg(err?.message || 'Error analizando la solicitud con IA.');
+      }
     } finally {
       setAnalyzing(false);
     }
@@ -135,6 +147,7 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
     setSelectedFile(null);
     setRows([]);
     setErrorMsg(null);
+    setIsOverloaded(false);
     onClose();
   };
 
@@ -171,12 +184,33 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
 
         {/* Body */}
         <div className="p-5 sm:p-6 overflow-y-auto flex-1 flex flex-col gap-4 text-xs">
-          {errorMsg && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
+          {errorMsg &&
+            (isOverloaded ? (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-semibold flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2 min-w-0 flex-1">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                  <span>{errorMsg}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAnalyze}
+                  disabled={analyzing || (!whatsappText.trim() && !selectedFile)}
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {analyzing ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  <span>Reintentar ahora</span>
+                </button>
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            ))}
 
           {step === 'input' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -200,6 +234,7 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
                     if (f) {
                       setSelectedFile(f);
                       setErrorMsg(null);
+                      setIsOverloaded(false);
                     }
                   }}
                   onClick={() => fileInputRef.current?.click()}
@@ -219,6 +254,7 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
                       if (f) {
                         setSelectedFile(f);
                         setErrorMsg(null);
+                        setIsOverloaded(false);
                       }
                       e.target.value = '';
                     }}
@@ -274,6 +310,7 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
                   onChange={(e) => {
                     setWhatsappText(e.target.value);
                     setErrorMsg(null);
+                    setIsOverloaded(false);
                   }}
                   placeholder={
                     'Ejemplo:\nHola, me cotizas:\n- 4 lonas de 2x1 m con ojillos\n- 1000 etiquetas de 5x10 cm laminadas con corte a registro\n- 12 letreros de 30x40 cm en PVC 3mm'
@@ -480,6 +517,7 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
               onClick={() => {
                 setStep('input');
                 setErrorMsg(null);
+                setIsOverloaded(false);
               }}
               className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >

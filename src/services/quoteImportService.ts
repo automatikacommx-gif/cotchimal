@@ -4,6 +4,74 @@ import type { PreloadedQuoteLine } from '../components/SignageVinylCalculator';
 
 export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
+export const AI_OVERLOADED_ERROR_CODE = 'AI_OVERLOADED';
+export const AI_OVERLOADED_USER_MESSAGE =
+  'Servicio de IA con alta demanda temporal. Intenta de nuevo en unos segundos.';
+
+export class AiOverloadedError extends Error {
+  readonly code = AI_OVERLOADED_ERROR_CODE;
+  constructor(message = AI_OVERLOADED_USER_MESSAGE) {
+    super(message);
+    this.name = 'AiOverloadedError';
+  }
+}
+
+export function isAiOverloadedError(err: unknown): boolean {
+  if (err instanceof AiOverloadedError) return true;
+  if (err && typeof err === 'object' && (err as { code?: unknown }).code === AI_OVERLOADED_ERROR_CODE) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Inspecciona la respuesta `{ data, error }` de `supabase.functions.invoke`
+ * evitando exponer mensajes técnicos como "non-2xx status code" o "Verifica que esté desplegada".
+ */
+export function resolveAiFunctionError(data: any, error: any): Error | null {
+  if (data?.ok === false && data?.errorCode === AI_OVERLOADED_ERROR_CODE) {
+    return new AiOverloadedError(AI_OVERLOADED_USER_MESSAGE);
+  }
+  if (data?.error) {
+    const rawDataMsg = String(data.error);
+    if (/503|429|saturad|overloaded|alta demanda|high demand|rate limit/i.test(rawDataMsg)) {
+      return new AiOverloadedError(AI_OVERLOADED_USER_MESSAGE);
+    }
+    return new Error(rawDataMsg);
+  }
+  if (!error) return null;
+
+  const errMsg = typeof error?.message === 'string' ? error.message : '';
+  const status = error?.context?.status;
+  if (
+    status === 503 ||
+    status === 429 ||
+    /503|429|non-2xx|saturad|overloaded|alta demanda|high demand|rate limit/i.test(errMsg)
+  ) {
+    return new AiOverloadedError(AI_OVERLOADED_USER_MESSAGE);
+  }
+  if (/failed to fetch|network|fetch failed|not found|404/i.test(errMsg)) {
+    return new Error(
+      'No se pudo conectar con el servicio de IA en este momento. Intenta de nuevo en unos segundos.'
+    );
+  }
+  return new Error('Ocurrió un problema al analizar la solicitud con IA. Intenta de nuevo.');
+}
+
+export async function extractEdgeInvokeError(data: any, error: any): Promise<Error | null> {
+  if (error?.context && typeof error.context.clone === 'function') {
+    try {
+      const payload = await error.context.clone().json();
+      if (payload?.errorCode === AI_OVERLOADED_ERROR_CODE || payload?.error) {
+        return resolveAiFunctionError(payload, error);
+      }
+    } catch {
+      // Ignorar si el cuerpo no es JSON legible
+    }
+  }
+  return resolveAiFunctionError(data, error);
+}
+
 export const SUPPORTED_IMPORT_MIME_TYPES = new Set([
   'application/pdf',
   'image/png',
@@ -139,18 +207,9 @@ export async function parseQuoteRequest(params: {
     },
   });
 
-  if (error) {
-    const errMsg = error.message || 'No se pudo invocar la función parse-quote-request.';
-    if (/not found|404|failed to fetch|edge function/i.test(errMsg)) {
-      throw new Error(
-        `No se pudo conectar con la Edge Function parse-quote-request (${errMsg}). Verifica que esté desplegada en Supabase y que GEMINI_API_KEY esté configurada.`
-      );
-    }
-    throw new Error(errMsg);
-  }
-
-  if (data?.error) {
-    throw new Error(String(data.error));
+  const fnError = await extractEdgeInvokeError(data, error);
+  if (fnError) {
+    throw fnError;
   }
 
   return {

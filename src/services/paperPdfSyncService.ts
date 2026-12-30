@@ -1,5 +1,6 @@
 import { roundHalfUp } from '../engine/commercialPricingEngine';
 import { LozanoPaper } from './paperCatalogService';
+import { extractEdgeInvokeError } from './quoteImportService';
 
 export interface LozanoPriceUpdateCandidate {
   id: string;
@@ -117,7 +118,7 @@ export async function extractRelevantTextFromPdf(file: File): Promise<PdfExtract
 
 /**
  * Envía el texto filtrado del PDF y el catálogo actual a `parse-quote-request`
- * con `mode: "lozano_prices"` (Gemini Flash Latest + fallback 2.5 Flash Lite).
+ * con `mode: "lozano_prices"` (Gemini Flash Latest + fallback gemini-flash-lite-latest).
  */
 export async function parseLozanoPricesFromPdfText(params: {
   pdfText: string;
@@ -151,13 +152,9 @@ export async function parseLozanoPricesFromPdfText(params: {
     },
   });
 
-  if (error) {
-    throw new Error(
-      error.message || 'No se pudo invocar la Edge Function parse-quote-request en modo lozano_prices.'
-    );
-  }
-  if (data?.error) {
-    throw new Error(String(data.error));
+  const fnError = await extractEdgeInvokeError(data, error);
+  if (fnError) {
+    throw fnError;
   }
 
   return Array.isArray(data?.updates) ? data.updates : [];
