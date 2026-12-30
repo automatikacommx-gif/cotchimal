@@ -40,6 +40,8 @@ export interface SignageVinylInput {
   vinylUnitPrice?: number;
   layers: VinylLayerInput[];
   rigid?: SignageRigidInput | null;
+  /** Porcentaje de reserva adicional en hojas rígidas/lámina vial (ej. 20%). */
+  rigidWasteReservePct?: number;
 }
 
 export interface SignageLayerResult {
@@ -364,7 +366,7 @@ export function calculateSignageVinyl(input: SignageVinylInput): SignageVinylRes
       gapM,
       quantity,
       allowRotation: true,
-      wasteReservePct: 0,
+      wasteReservePct: input.rigidWasteReservePct ?? 0,
     });
 
     if (sheetNesting.ok === false) {

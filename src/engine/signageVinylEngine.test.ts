@@ -145,3 +145,35 @@ test('4. Comparativa automática recorte vs impreso (ECO-012) con 3+ colores act
   assert.equal(comp.printedIsCheaper, true);
   assert.equal(comp.difference, roundHalfUp(3000 - comp.printedSubtotal, 2));
 });
+
+test('5. Reserva +20% (Lámina / Dobleces viales) redondea hojas hacia arriba', () => {
+  const met1 = byCode('MET-001'); // Lámina galvanizada 1.22×2.44 m ($1,509)
+  const res = calculateSignageVinyl({
+    widthM: 0.6,
+    heightM: 0.6,
+    quantity: 40, // 8 pzas/hoja -> 5 hojas netas * 1.20 = 6 hojas
+    rollWidthM: 1.22,
+    gapM: 0.005,
+    weedingWastePct: 10,
+    vinylUnitPrice: 450,
+    layers: [
+      { id: 'w', name: 'Blanco', hex: '#FFFFFF', mode: 'FULL_BACKGROUND', coveragePct: 100, enabled: true },
+    ],
+    rigid: {
+      productCode: met1.code,
+      name: met1.name,
+      sheetWidthM: met1.nominal_width_m || 1.22,
+      sheetHeightM: met1.nominal_height_m || 2.44,
+      unitPrice: met1.base_price,
+    },
+    rigidWasteReservePct: 20,
+  });
+
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.ok(res.rigid);
+  assert.equal(res.rigid.piecesPerSheet, 8);
+  assert.equal(res.rigid.netSheets, 5);
+  assert.equal(res.rigid.purchaseSheets, 6);
+  assert.equal(res.rigid.estimatedSubtotal, roundHalfUp(6 * 1509, 2));
+});

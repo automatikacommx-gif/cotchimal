@@ -7,13 +7,14 @@ import {
   getCommercialSection,
 } from './commercialSections';
 
-test('1. Todos los 95 productos v4 se agrupan en sus Secciones Comerciales exactas', () => {
+test('1. Todos los 99 productos v4 se agrupan en sus Secciones Comerciales exactas', () => {
   const counts = countProductsBySection(CATALOG_V4_SEED);
   assert.equal(counts.all, CATALOG_V4_SEED.length);
-  assert.equal(counts.all, 95);
+  assert.equal(counts.all, 99);
   assert.equal(counts.lonas, 6);
   assert.equal(counts.viniles, 19);
   assert.equal(counts.rigidos, 9);
+  assert.equal(counts.metales_vial, 4);
   assert.equal(counts.dtf_textil, 4);
   assert.equal(counts.digital_laser, 10);
   assert.equal(counts.offset, 24);
@@ -26,6 +27,7 @@ test('1. Todos los 95 productos v4 se agrupan en sus Secciones Comerciales exact
     counts.lonas +
     counts.viniles +
     counts.rigidos +
+    counts.metales_vial +
     counts.dtf_textil +
     counts.digital_laser +
     counts.offset +

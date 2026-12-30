@@ -11,6 +11,7 @@ import {
   Signpost,
   Sparkles,
   Tent,
+  Wrench,
 } from 'lucide-react';
 import {
   COMMERCIAL_SECTIONS,
@@ -28,6 +29,7 @@ const SECTION_ICONS: Record<CommercialSectionId, React.ComponentType<{ className
   lonas: Flag,
   viniles: Layers,
   rigidos: Signpost,
+  metales_vial: Wrench,
   dtf_textil: Sparkles,
   digital_laser: Printer,
   offset: FileStack,

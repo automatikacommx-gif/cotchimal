@@ -55,7 +55,7 @@ interface SignageVinylCalculatorProps {
   onShowNotification?: (msg: string, type: 'success' | 'error' | 'info' | 'warning') => void;
 }
 
-const RIGID_CODES = ['RIG-001', 'RIG-002', 'RIG-003', 'RIG-004'] as const;
+const RIGID_CODES = ['RIG-001', 'RIG-002', 'RIG-003', 'RIG-004', 'MET-001'] as const;
 
 const makeLayerId = () => `layer-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -92,6 +92,7 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
   // Sustrato rígido opcional
   const [includeRigid, setIncludeRigid] = useState<boolean>(true);
   const [rigidCode, setRigidCode] = useState<string>('RIG-002');
+  const [vialReserve20, setVialReserve20] = useState<boolean>(false);
 
   // Capas de color
   const [layers, setLayers] = useState<VinylLayerInput[]>(() => buildLayersFromPreset('precaucion'));
@@ -199,6 +200,7 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
                 unitPrice: selectedRigid.base_price,
               }
             : null,
+        rigidWasteReservePct: vialReserve20 ? 20 : 0,
       }),
     [
       dimensionsM,
@@ -210,6 +212,7 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
       layers,
       includeRigid,
       selectedRigid,
+      vialReserve20,
     ]
   );
 
@@ -647,26 +650,40 @@ export const SignageVinylCalculator: React.FC<SignageVinylCalculatorProps> = ({
               </label>
 
               {includeRigid && (
-                <select
-                  value={rigidCode}
-                  onChange={(e) => setRigidCode(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-[#EFF5F0] border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#166534]"
-                >
-                  {rigidOptions.map((rig) => (
-                    <option key={rig.code} value={rig.code}>
-                      {rig.code} · {rig.name} ({rig.nominal_width_m || 1.22}×
-                      {rig.nominal_height_m || 2.44} m) — ${rig.base_price.toFixed(2)}/Hoja
-                    </option>
-                  ))}
-                </select>
+                <>
+                  <select
+                    value={rigidCode}
+                    onChange={(e) => setRigidCode(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-[#EFF5F0] border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#166534]"
+                  >
+                    {rigidOptions.map((rig) => (
+                      <option key={rig.code} value={rig.code}>
+                        {rig.code} · {rig.name} ({rig.nominal_width_m || 1.22}×
+                        {rig.nominal_height_m || 2.44} m) — ${rig.base_price.toFixed(2)}/Hoja
+                      </option>
+                    ))}
+                  </select>
+                  <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-700 cursor-pointer select-none w-fit">
+                    <input
+                      type="checkbox"
+                      checked={vialReserve20}
+                      onChange={(e) => setVialReserve20(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-[#166534] rounded cursor-pointer"
+                    />
+                    <span>Reserva +20% (Lámina / Dobleces viales)</span>
+                  </label>
+                </>
               )}
 
               {includeRigid && calculation.ok && calculation.rigid && (
                 <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-[#166534] font-semibold flex flex-wrap justify-between gap-1">
                   <span>
                     {calculation.rigid.piecesPerSheet} pzas/hoja ·{' '}
-                    <strong>{calculation.rigid.purchaseSheets} hoja(s)</strong> (eficiencia{' '}
-                    {calculation.rigid.efficiencyPct.toFixed(1)}%)
+                    <strong>{calculation.rigid.purchaseSheets} hoja(s)</strong>
+                    {vialReserve20 && calculation.rigid.purchaseSheets !== calculation.rigid.netSheets
+                      ? ` (${calculation.rigid.netSheets} netas + 20% vial)`
+                      : ''}{' '}
+                    (eficiencia {calculation.rigid.efficiencyPct.toFixed(1)}%)
                   </span>
                   <span className="font-mono font-bold">
                     $

@@ -367,6 +367,51 @@ export const CATALOG_V4_SEED: CatalogProduct[] = [
   { code: 'PRO-004', category: 'promocionales', name: 'Lanyard / Porta gafete Sublimado 2 cm', billing_unit: 'piece', base_price: 35, status: 'PROPUESTO' },
   { code: 'PRO-005', category: 'promocionales', name: 'Pulsera Tyvek / Tela Impresa', billing_unit: 'piece', base_price: 12, status: 'PROPUESTO' },
   { code: 'PRO-006', category: 'promocionales', name: 'Pluma Promocional Impresa', billing_unit: 'piece', base_price: 18, status: 'PROPUESTO' },
+
+  // ---------------------------------------------------------------------------
+  // METALES Y SEÑALÉTICA VIAL (Paso 3)
+  // ---------------------------------------------------------------------------
+  {
+    code: 'MET-001',
+    category: 'metales_vial',
+    name: 'Lámina galvanizada calibre 18 (hoja 1.22×2.44 m)',
+    billing_unit: 'sheet',
+    base_price: 1509,
+    status: 'TARIFARIO',
+    nominal_width_m: 1.22,
+    nominal_height_m: 2.44,
+    metadata: { format_label: '1.22×2.44 m', vial: true },
+  },
+  {
+    code: 'MET-002',
+    category: 'metales_vial',
+    name: 'Poste 3×3" calibre 14 (tramo 6 m)',
+    billing_unit: 'piece',
+    base_price: 852,
+    status: 'TARIFARIO',
+    nominal_height_m: 6.0,
+    metadata: { format_label: 'Tramo 6 m', vial: true },
+  },
+  {
+    code: 'MET-003',
+    category: 'metales_vial',
+    name: 'PTR zintro 2×2" (tramo 6 m)',
+    billing_unit: 'piece',
+    base_price: 450,
+    status: 'TARIFARIO',
+    nominal_height_m: 6.0,
+    metadata: { format_label: 'Tramo 6 m', vial: true },
+  },
+  {
+    code: 'MET-004',
+    category: 'metales_vial',
+    name: 'Tubular 1×1" (tramo 6 m)',
+    billing_unit: 'piece',
+    base_price: 220,
+    status: 'TARIFARIO',
+    nominal_height_m: 6.0,
+    metadata: { format_label: 'Tramo 6 m', vial: true },
+  },
 ];
 
 export const CATEGORY_LABELS: Record<string, string> = {
@@ -374,6 +419,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   uv: 'Impresión UV (m²)',
   dtf_tpu_especiales: 'DTF / TPU / Especiales',
   rigidos: 'Rígidos (por hoja)',
+  metales_vial: 'Metales / Señalética Vial',
   digital_laser: 'Digital Láser (hoja)',
   acabados: 'Acabados',
   offset: 'Offset (por millar)',

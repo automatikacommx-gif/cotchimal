@@ -16,7 +16,8 @@ export type CatalogCategory =
   | 'offset'
   | 'estructuras'
   | 'playeras'
-  | 'promocionales';
+  | 'promocionales'
+  | 'metales_vial';
 
 export type StructurePackageMode = 'COMPLETE' | 'STRUCTURE_ONLY';
 
@@ -203,7 +204,9 @@ export interface CommercialLineResult {
 
 export interface CommercialQuoteInput {
   lines: CommercialLineInput[];
-  /** Descuento global porcentual sobre el subtotal (0 - 100) */
+  /** Incremento comercial / markup global porcentual sobre el subtotal base (>= 0) */
+  global_markup_percent?: number;
+  /** Descuento global porcentual sobre el subtotal con incremento (0 - 100) */
   global_discount_percent?: number;
   /** Tasa de IVA (default 0.16) */
   tax_rate?: number;
@@ -217,6 +220,9 @@ export interface CommercialQuoteResult {
   subtotal_before_discount: number;
   line_discounts_total: number;
   subtotal_after_line_discounts: number;
+  global_markup_percent: number;
+  global_markup_amount: number;
+  subtotal_with_markup: number;
   global_discount_percent: number;
   global_discount_amount: number;
   discount_total: number;

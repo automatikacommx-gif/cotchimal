@@ -4,6 +4,7 @@ export type CommercialSectionKey =
   | 'lonas'
   | 'viniles'
   | 'rigidos'
+  | 'metales_vial'
   | 'dtf_textil'
   | 'digital_laser'
   | 'offset'
@@ -24,6 +25,7 @@ export const COMMERCIAL_SECTIONS: CommercialSectionMeta[] = [
   { id: 'lonas', label: 'Lonas' },
   { id: 'viniles', label: 'Viniles' },
   { id: 'rigidos', label: 'Rígidos y Señalización' },
+  { id: 'metales_vial', label: 'Metales / Vial' },
   { id: 'dtf_textil', label: 'DTF y Textil' },
   { id: 'digital_laser', label: 'Digital Láser' },
   { id: 'offset', label: 'Offset (Millar)' },
@@ -100,6 +102,9 @@ export function getCommercialSection(
   if (LONAS_CODES.has(code)) return 'lonas';
 
   // 2. Familias por categoría o prefijo de código (antes de heurísticas por nombre)
+  if (product.category === 'metales_vial' || code.startsWith('MET-')) {
+    return 'metales_vial';
+  }
   if (product.category === 'estructuras' || code.startsWith('EST-')) {
     return 'estructuras';
   }
@@ -141,6 +146,7 @@ export function countProductsBySection(
     lonas: 0,
     viniles: 0,
     rigidos: 0,
+    metales_vial: 0,
     dtf_textil: 0,
     digital_laser: 0,
     offset: 0,

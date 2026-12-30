@@ -50,6 +50,7 @@ import {
   isStructureProduct,
   normalizeToMeters,
   PricingValidationError,
+  roundHalfUp,
 } from '../../engine/commercialPricingEngine';
 import {
   calculateRollNesting,
@@ -219,6 +220,22 @@ const computeLineNesting = (
   }
 };
 
+const MARKUP_PRESETS: Array<{ value: number; label: string }> = [
+  { value: 0, label: '0%' },
+  { value: 10, label: '+10%' },
+  { value: 30, label: '+30% (Offset/Señal.)' },
+  { value: 35, label: '+35% (Reflej.)' },
+  { value: 50, label: '+50%' },
+  { value: 100, label: '+100%' },
+  { value: 112, label: '+112% (Vial)' },
+];
+
+const DISCOUNT_PRESETS: Array<{ value: number; label: string }> = [
+  { value: 0, label: '0%' },
+  { value: 5, label: '5%' },
+  { value: 10, label: '10% (Cliente frec.)' },
+];
+
 export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   clients,
   initialClient,
@@ -244,6 +261,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     return d.toISOString().split('T')[0];
   });
   const [observations, setObservations] = useState('');
+  const [globalMarkupPercent, setGlobalMarkupPercent] = useState<number>(0);
   const [globalDiscountPercent, setGlobalDiscountPercent] = useState<number>(0);
   const [taxMode, setTaxMode] = useState<TaxMode>('IVA_AGREGADO');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -511,6 +529,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
 
       const res = calculateCommercialQuote({
         lines: engineLines,
+        global_markup_percent: globalMarkupPercent,
         global_discount_percent: globalDiscountPercent,
         tax_rate: 0.16,
         tax_mode: taxMode,
@@ -526,7 +545,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
             : err?.message || 'Error calculando cotización.',
       };
     }
-  }, [lines, productMap, products, nestingByLine, globalDiscountPercent, taxMode, priceList.version]);
+  }, [lines, productMap, products, nestingByLine, globalMarkupPercent, globalDiscountPercent, taxMode, priceList.version]);
 
   const handleSave = async (isDraft: boolean) => {
     if (!selectedClientId) {
@@ -542,32 +561,56 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
       projectTitle.trim() ||
       `Cotización Tarifario v${priceList.version} - ${new Date().toLocaleDateString('es-MX')}`;
 
-    const quoteItems: Omit<QuoteItem, 'id' | 'quote_id'>[] = calculation.lines.map((l) => ({
-      description: l.description,
-      quantity: l.quantity,
-      unit: l.unit,
-      unit_price: l.unit_price,
-      subtotal: l.subtotal,
-      substrate_finishing: [
-        l.price_source !== 'TARIFARIO' ? `Precio ${l.price_source}` : `Tarifario v${priceList.version}`,
-        l.snapshot.structure_mode ? getStructureModeLabel(l.snapshot.structure_mode) : '',
-        l.snapshot.apparel_breakdown
-          ? formatApparelBreakdownLabel(l.snapshot.apparel_breakdown)
-          : '',
-        l.snapshot.promo_technique || '',
-        l.finishes_applied.length > 0
-          ? `Acabados: ${l.finishes_applied.map((f) => f.name).join(', ')}`
-          : '',
-        lines[lines.findIndex((dl) => dl.uid === l.id)]?.notes?.trim() || '',
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      product_code: l.product_code,
-      billing_unit: l.billing_unit,
-      price_source: l.price_source,
-      discount_percent: l.snapshot.discount_percent,
-      pricing_snapshot: l.snapshot,
-    }));
+    // Aplicar incremento comercial (markup) directamente en el precio final de venta
+    // para que el PDF del cliente NUNCA exponga el porcentaje interno de margen.
+    const markupFactor = 1 + globalMarkupPercent / 100;
+    let allocatedMarkupSum = 0;
+
+    const quoteItems: Omit<QuoteItem, 'id' | 'quote_id'>[] = calculation.lines.map((l, i) => {
+      let saleSubtotal = l.subtotal;
+      let saleUnitPrice = l.unit_price;
+
+      if (globalMarkupPercent > 0) {
+        if (i === calculation.lines.length - 1) {
+          saleSubtotal = roundHalfUp(calculation.subtotal_with_markup - allocatedMarkupSum, 2);
+        } else {
+          saleSubtotal = roundHalfUp(l.subtotal * markupFactor, 2);
+          allocatedMarkupSum = roundHalfUp(allocatedMarkupSum + saleSubtotal, 2);
+        }
+        saleUnitPrice =
+          l.quantity > 0 ? roundHalfUp(saleSubtotal / l.quantity, 2) : roundHalfUp(l.unit_price * markupFactor, 2);
+      }
+
+      return {
+        description: l.description,
+        quantity: l.quantity,
+        unit: l.unit,
+        unit_price: saleUnitPrice,
+        subtotal: saleSubtotal,
+        substrate_finishing: [
+          l.price_source !== 'TARIFARIO' ? `Precio ${l.price_source}` : `Tarifario v${priceList.version}`,
+          l.snapshot.structure_mode ? getStructureModeLabel(l.snapshot.structure_mode) : '',
+          l.snapshot.apparel_breakdown
+            ? formatApparelBreakdownLabel(l.snapshot.apparel_breakdown)
+            : '',
+          l.snapshot.promo_technique || '',
+          l.finishes_applied.length > 0
+            ? `Acabados: ${l.finishes_applied.map((f) => f.name).join(', ')}`
+            : '',
+          lines[lines.findIndex((dl) => dl.uid === l.id)]?.notes?.trim() || '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        product_code: l.product_code,
+        billing_unit: l.billing_unit,
+        price_source: l.price_source,
+        discount_percent: l.snapshot.discount_percent,
+        pricing_snapshot: {
+          ...l.snapshot,
+          global_markup_percent: globalMarkupPercent > 0 ? globalMarkupPercent : undefined,
+        },
+      };
+    });
 
     setIsSubmitting(true);
     try {
@@ -1722,6 +1765,89 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
 
       {/* Totales, IVA y Guardado */}
       <div className="bg-white rounded-3xl border border-[#DEE4DF] p-5 sm:p-6 shadow-2xs flex flex-col gap-4">
+        {/* Presets rápidos de Incremento comercial (Markup %) y Descuento comercial (%) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pb-3 border-b border-slate-100">
+          <div className="p-3 rounded-2xl bg-[#F8FAF8] border border-[#E4EAE5] flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-bold text-[#166534] uppercase tracking-wider">
+                Incremento comercial (Markup %)
+              </span>
+              <span className="text-[10px] text-slate-400">Oculto en PDF del cliente</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {MARKUP_PRESETS.map((preset) => {
+                const active = globalMarkupPercent === preset.value;
+                return (
+                  <button
+                    key={preset.value}
+                    type="button"
+                    onClick={() => setGlobalMarkupPercent(preset.value)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#166534] text-white border-[#166534]'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-[#166534]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+              <div className="inline-flex items-center gap-1 ml-auto">
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={globalMarkupPercent}
+                  onChange={(e) => setGlobalMarkupPercent(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg font-mono font-bold text-xs text-right"
+                  aria-label="Incremento comercial porcentaje"
+                />
+                <span className="text-xs font-bold text-slate-500">%</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-[#F8FAF8] border border-[#E4EAE5] flex flex-col gap-2">
+            <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+              Descuento comercial (%)
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {DISCOUNT_PRESETS.map((preset) => {
+                const active = globalDiscountPercent === preset.value;
+                return (
+                  <button
+                    key={preset.value}
+                    type="button"
+                    onClick={() => setGlobalDiscountPercent(preset.value)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-rose-400'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+              <div className="inline-flex items-center gap-1 ml-auto">
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value={globalDiscountPercent}
+                  onChange={(e) =>
+                    setGlobalDiscountPercent(Math.min(100, Math.max(0, Number(e.target.value) || 0)))
+                  }
+                  className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg font-mono font-bold text-xs text-right"
+                  aria-label="Descuento comercial porcentaje"
+                />
+                <span className="text-xs font-bold text-slate-500">%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="flex flex-col gap-2">
             <label className="text-[11px] font-bold text-slate-500 uppercase">Observaciones</label>
@@ -1733,19 +1859,6 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-[#198754] resize-none"
             />
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <div className="flex items-center gap-1.5 text-xs">
-                <span className="font-bold text-slate-500">Desc. global %:</span>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.5"
-                  value={globalDiscountPercent}
-                  onChange={(e) => setGlobalDiscountPercent(Number(e.target.value))}
-                  className="w-20 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-mono font-bold text-xs"
-                />
-              </div>
-
               <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
                 <button
                   type="button"
@@ -1771,19 +1884,25 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
 
           <div className="flex flex-col justify-between gap-1.5 text-right text-xs bg-[#F8FAF8] p-4 rounded-2xl border border-[#E4EAE5]">
             <div className="flex justify-between text-slate-500">
-              <span>Subtotal bruto:</span>
+              <span>Subtotal base:</span>
               <span className="font-mono">
-                ${calculation ? calculation.subtotal_before_discount.toFixed(2) : '0.00'}
+                ${calculation ? calculation.subtotal_after_line_discounts.toFixed(2) : '0.00'}
               </span>
             </div>
-            {calculation && calculation.discount_total > 0 && (
+            {calculation && calculation.global_markup_amount > 0 && (
+              <div className="flex justify-between text-[#166534] font-semibold">
+                <span>Incremento interno (+{calculation.global_markup_percent}%):</span>
+                <span className="font-mono">+${calculation.global_markup_amount.toFixed(2)}</span>
+              </div>
+            )}
+            {calculation && calculation.global_discount_amount > 0 && (
               <div className="flex justify-between text-rose-600 font-semibold">
-                <span>Descuentos:</span>
-                <span className="font-mono">-${calculation.discount_total.toFixed(2)}</span>
+                <span>Descuento ({calculation.global_discount_percent}%):</span>
+                <span className="font-mono">-${calculation.global_discount_amount.toFixed(2)}</span>
               </div>
             )}
             <div className="flex justify-between text-slate-600 font-semibold">
-              <span>Subtotal (base gravable):</span>
+              <span>Subtotal neto (base gravable):</span>
               <span className="font-mono">${calculation ? calculation.subtotal.toFixed(2) : '0.00'}</span>
             </div>
             <div className="flex justify-between text-slate-500">

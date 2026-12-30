@@ -629,6 +629,12 @@ export function calculateCommercialQuote(input: CommercialQuoteInput): Commercia
   }
 
   const taxMode: TaxMode = input.tax_mode || 'IVA_AGREGADO';
+  const globalMarkupPercent = input.global_markup_percent ?? 0;
+  if (!Number.isFinite(globalMarkupPercent) || globalMarkupPercent < 0) {
+    throw new PricingValidationError(
+      `Incremento comercial inválido (${globalMarkupPercent}%). Debe ser >= 0.`
+    );
+  }
   const globalDiscountPercent = validateDiscount(input.global_discount_percent, 'subtotal global');
   const priceListVersion = input.price_list_version ?? 4;
 
@@ -647,12 +653,20 @@ export function calculateCommercialQuote(input: CommercialQuoteInput): Commercia
     2
   );
 
+  // Subtotal_con_incremento = Subtotal_base * (1 + incremento_pct / 100)
+  const subtotalWithMarkup = roundHalfUp(
+    subtotalAfterLineDiscounts * (1 + globalMarkupPercent / 100),
+    2
+  );
+  const globalMarkupAmount = roundHalfUp(subtotalWithMarkup - subtotalAfterLineDiscounts, 2);
+
+  // Subtotal_neto = Subtotal_con_incremento * (1 - descuento_pct / 100)
   const globalDiscountAmount = roundHalfUp(
-    subtotalAfterLineDiscounts * (globalDiscountPercent / 100),
+    subtotalWithMarkup * (globalDiscountPercent / 100),
     2
   );
   const discountTotal = roundHalfUp(lineDiscountsTotal + globalDiscountAmount, 2);
-  const netAfterDiscounts = roundHalfUp(subtotalAfterLineDiscounts - globalDiscountAmount, 2);
+  const netAfterDiscounts = roundHalfUp(subtotalWithMarkup - globalDiscountAmount, 2);
 
   let subtotal = netAfterDiscounts;
   let taxAmount = 0;
@@ -674,6 +688,9 @@ export function calculateCommercialQuote(input: CommercialQuoteInput): Commercia
     subtotal_before_discount: subtotalBeforeDiscount,
     line_discounts_total: lineDiscountsTotal,
     subtotal_after_line_discounts: subtotalAfterLineDiscounts,
+    global_markup_percent: globalMarkupPercent,
+    global_markup_amount: globalMarkupAmount,
+    subtotal_with_markup: subtotalWithMarkup,
     global_discount_percent: globalDiscountPercent,
     global_discount_amount: globalDiscountAmount,
     discount_total: discountTotal,

@@ -484,3 +484,23 @@ test('Fase 2B: Promocionales con descuento por volumen e IVA 16%', () => {
   assert.equal(result.total, 11484.0);
   assert.equal(result.lines[0].snapshot.promo_technique, 'Grabado láser');
 });
+
+test('Paso 3: Incremento comercial (Markup %) + Descuento comercial (%) + IVA 16% sobre neto', () => {
+  const lamina = byCode('MET-001'); // $1,509
+  const res = calculateCommercialQuote({
+    tax_mode: 'IVA_AGREGADO',
+    tax_rate: 0.16,
+    global_markup_percent: 30,
+    global_discount_percent: 10,
+    lines: [{ product: lamina, quantity: 2 }],
+  });
+
+  // Base: 3018.00 | +30%: 3923.40 (markup +905.40) | -10%: 3531.06 (desc -392.34) | IVA 16%: 564.97 | Total: 4096.03
+  assert.equal(res.subtotal_after_line_discounts, 3018.0);
+  assert.equal(res.global_markup_amount, 905.4);
+  assert.equal(res.subtotal_with_markup, 3923.4);
+  assert.equal(res.global_discount_amount, 392.34);
+  assert.equal(res.subtotal, 3531.06);
+  assert.equal(res.tax_amount, 564.97);
+  assert.equal(res.total, 4096.03);
+});

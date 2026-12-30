@@ -26,10 +26,12 @@ test('1. buildCatalogSummary genera arreglo compacto con code, name, billing_uni
     category: 'offset',
   });
 
-  // Digital Láser y Acabados están incluidos en el resumen enviado al Importador IA
+  // Digital Láser, Acabados y Metales/Vial están incluidos en el resumen enviado al Importador IA
   assert.ok(summary.some((s) => s.code === 'DIG-009' && s.category === 'digital_laser'));
   assert.ok(summary.some((s) => s.code === 'ACA-004' && s.category === 'acabados'));
   assert.ok(summary.some((s) => s.code === 'OFF-020' && s.name.includes('Tríptico')));
+  assert.ok(summary.some((s) => s.code === 'MET-001' && s.category === 'metales_vial'));
+  assert.ok(summary.some((s) => s.code === 'MET-002' && s.category === 'metales_vial'));
 });
 
 test('2. mapImportedItemsToPreloadedLines convierte nesting (m->cm), m², ml y omite matched_code null', () => {
