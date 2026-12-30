@@ -1,5 +1,6 @@
 // Supabase Edge Function: parse-quote-request
-// Analiza mensajes de WhatsApp y/o archivos PDF/imagen usando Gemini 2.5 Flash
+// Analiza mensajes de WhatsApp y/o archivos PDF/imagen usando Gemini Flash Latest
+// (con fallback automático a gemini-2.5-flash-lite si devuelve 404)
 // para extraer partidas estructuradas empatadas contra el Tarifario v4.
 // Secret requerido: GEMINI_API_KEY (configurar con `supabase secrets set GEMINI_API_KEY=...`)
 
@@ -248,28 +249,50 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`;
-
-    const geminiRes = await fetch(geminiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.1,
-        },
-      }),
+    const modelsToTry = ['gemini-flash-latest', 'gemini-2.5-flash-lite'];
+    const requestBody = JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.1,
+      },
     });
 
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
-      console.error('Error de API Gemini:', geminiRes.status, errText);
+    let geminiRes: Response | null = null;
+    let lastErrorText = '';
+    let usedModel = modelsToTry[0];
+
+    for (let i = 0; i < modelsToTry.length; i++) {
+      usedModel = modelsToTry[i];
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${usedModel}:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`;
+
+      geminiRes = await fetch(geminiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+      });
+
+      if (geminiRes.ok) {
+        break;
+      }
+
+      lastErrorText = await geminiRes.text();
+      console.error(`Error de API Gemini (${usedModel}):`, geminiRes.status, lastErrorText);
+
+      // Solo hacer fallback automático si el modelo principal devuelve 404
+      if (geminiRes.status !== 404 || i === modelsToTry.length - 1) {
+        break;
+      }
+      console.warn(`Modelo ${usedModel} devolvió 404; reintentando con ${modelsToTry[i + 1]}...`);
+    }
+
+    if (!geminiRes || !geminiRes.ok) {
+      const status = geminiRes ? geminiRes.status : 500;
       return jsonResponse(
         {
-          error: `Gemini API devolvió error (${geminiRes.status}). Verifica GEMINI_API_KEY y cuota disponible.`,
+          error: `Gemini API devolvió error (${status}) con modelo ${usedModel}. Verifica GEMINI_API_KEY y cuota disponible.`,
         },
         502
       );
