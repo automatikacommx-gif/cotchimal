@@ -44,12 +44,20 @@ export interface CatalogSummaryItem {
 }
 
 export function buildCatalogSummary(products: CatalogProduct[]): CatalogSummaryItem[] {
-  return products.map((p) => ({
-    code: p.code,
-    name: p.name,
-    billing_unit: p.billing_unit,
-    category: p.category,
-  }));
+  return products.map((p) => {
+    const formatLabel =
+      typeof p.metadata?.format_label === 'string' ? p.metadata.format_label.trim() : '';
+    const displayName =
+      formatLabel && !p.name.toLowerCase().includes(formatLabel.toLowerCase())
+        ? `${p.name} (${formatLabel})`
+        : p.name;
+    return {
+      code: p.code,
+      name: displayName,
+      billing_unit: p.billing_unit,
+      category: p.category,
+    };
+  });
 }
 
 function resolveMimeType(file: File): string {

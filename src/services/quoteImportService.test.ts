@@ -16,6 +16,20 @@ test('1. buildCatalogSummary genera arreglo compacto con code, name, billing_uni
     billing_unit: 'm2',
     category: 'ecosolvente',
   });
+
+  // Offset incluye format_label para que Gemini distinga tamaños (1/4 vs 1/2 carta vs Oficio)
+  const volanteHalf = summary.find((s) => s.code === 'OFF-014');
+  assert.deepEqual(volanteHalf, {
+    code: 'OFF-014',
+    name: 'Volante 4x1 (1/2 carta)',
+    billing_unit: 'thousand',
+    category: 'offset',
+  });
+
+  // Digital Láser y Acabados están incluidos en el resumen enviado al Importador IA
+  assert.ok(summary.some((s) => s.code === 'DIG-009' && s.category === 'digital_laser'));
+  assert.ok(summary.some((s) => s.code === 'ACA-004' && s.category === 'acabados'));
+  assert.ok(summary.some((s) => s.code === 'OFF-020' && s.name.includes('Tríptico')));
 });
 
 test('2. mapImportedItemsToPreloadedLines convierte nesting (m->cm), m², ml y omite matched_code null', () => {
