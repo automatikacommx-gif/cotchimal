@@ -3,6 +3,7 @@ import { Quote, QuoteStatus } from '../../types';
 import { quoteService } from '../../services/quoteService';
 import { useAuth } from '../../context/AuthContext';
 import { CatalogManager } from '../CatalogManager';
+import { PaperCatalogManager } from '../PaperCatalogManager';
 import { 
   CheckSquare, 
   Search, 
@@ -11,6 +12,7 @@ import {
   CheckCircle2, 
   Send, 
   XCircle, 
+  FileSpreadsheet,
   FileText,
   Eye,
   Tag,
@@ -29,7 +31,7 @@ export const QuoteTracker: React.FC<QuoteTrackerProps> = ({
 }) => {
   const { profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
-  const [gestionTab, setGestionTab] = useState<'pipeline' | 'catalog'>('pipeline');
+  const [gestionTab, setGestionTab] = useState<'pipeline' | 'catalog' | 'papers'>('pipeline');
 
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +39,7 @@ export const QuoteTracker: React.FC<QuoteTrackerProps> = ({
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    if (!isAdmin && gestionTab === 'catalog') {
+    if (!isAdmin && gestionTab !== 'pipeline') {
       setGestionTab('pipeline');
     }
   }, [isAdmin, gestionTab]);
@@ -107,11 +109,26 @@ export const QuoteTracker: React.FC<QuoteTrackerProps> = ({
             <Tag className="w-4 h-4" />
             <span>Tarifario v4 (Precios)</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setGestionTab('papers')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              gestionTab === 'papers'
+                ? 'bg-[#166534] text-white shadow-sm'
+                : 'text-slate-600 hover:bg-[#EFF5F0]'
+            }`}
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Papeles (Lozano)</span>
+          </button>
         </div>
       )}
 
       {isAdmin && gestionTab === 'catalog' ? (
         <CatalogManager onShowNotification={notify} />
+      ) : isAdmin && gestionTab === 'papers' ? (
+        <PaperCatalogManager onShowNotification={notify} />
       ) : (
         <div className="flex flex-col w-full gap-6">
           {/* Header Area */}

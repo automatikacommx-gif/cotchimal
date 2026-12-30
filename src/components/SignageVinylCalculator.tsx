@@ -27,7 +27,7 @@ import {
   VinylLayerMode,
 } from '../engine/signageVinylEngine';
 import { normalizeToMeters } from '../engine/commercialPricingEngine';
-import { CatalogProduct, LengthUnit, LinearPricingMode } from '../types/catalog';
+import { CatalogProduct, LengthUnit, LinearPricingMode, PriceSource } from '../types/catalog';
 
 export interface PreloadedQuoteLine {
   productCode: string;
@@ -43,6 +43,9 @@ export interface PreloadedQuoteLine {
   nestingPieceHeight?: number;
   nestingUnit?: LengthUnit;
   nestingQuantity?: number;
+  useOverridePrice?: boolean;
+  overrideUnitPrice?: number;
+  priceSource?: PriceSource;
   notes?: string;
   nesting?: Record<string, any> | null;
 }

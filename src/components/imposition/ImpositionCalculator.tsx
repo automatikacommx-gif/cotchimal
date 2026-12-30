@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import {
+import React, { useEffect, useState, useMemo } from 'react';
+import { 
   LayoutGrid, 
   Palette,
   RotateCw, 
@@ -8,6 +8,7 @@ import {
   ArrowRight, 
   Copy, 
   Check, 
+  FileSpreadsheet,
   Sliders, 
   Info,
   Maximize2,
@@ -17,6 +18,14 @@ import {
   ChevronUp
 } from 'lucide-react';
 import { PreloadedQuoteLine, SignageVinylCalculator } from '../SignageVinylCalculator';
+import {
+  calculateSheetPaperCost,
+  getNetPricePerMillar,
+  getPricePerSheet,
+  LozanoPaper,
+  PAPER_CATALOG_LOZANO_SEED,
+  paperCatalogService,
+} from '../../services/paperCatalogService';
 
 interface ImpositionCalculatorProps {
   onApplyToQuote?: (params: {
@@ -81,6 +90,27 @@ export const ImpositionCalculator: React.FC<ImpositionCalculatorProps> = ({
   // Tiraje para estimar pliegos
   const [targetRunQuantity, setTargetRunQuantity] = useState<number>(5000);
   const [copied, setCopied] = useState<boolean>(false);
+
+  // Catálogo opcional de papeles Papelera Lozano
+  const [lozanoPapers, setLozanoPapers] = useState<LozanoPaper[]>(PAPER_CATALOG_LOZANO_SEED);
+  const [selectedPaperCode, setSelectedPaperCode] = useState<string>('');
+
+  useEffect(() => {
+    let active = true;
+    paperCatalogService.getPapers().then((res) => {
+      if (active && res.papers.length > 0) {
+        setLozanoPapers(res.papers);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedPaper = useMemo(
+    () => lozanoPapers.find((p) => p.code === selectedPaperCode) || null,
+    [lozanoPapers, selectedPaperCode]
+  );
 
   // Rotar pieza 90 grados
   const handleSwapPieceDimensions = () => {
@@ -385,6 +415,35 @@ Pliegos calculados para ${targetRunQuantity} piezas: ${calculation.sheetsNeededN
 
             {/* SECCIÓN 2: MEDIDA DEL PLIEGO */}
             <div className="mb-6">
+              {/* Selector opcional de papel de proveedor (Papelera Lozano) */}
+              <div className="mb-4 p-3 rounded-2xl bg-[#F0F7F2] border border-[#CDE5D5] flex flex-col gap-1.5">
+                <label className="text-[10px] font-black uppercase tracking-wider text-[#166534] flex items-center gap-1.5">
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Seleccionar papel de catálogo (Lozano)</span>
+                </label>
+                <select
+                  value={selectedPaperCode}
+                  onChange={(e) => {
+                    const code = e.target.value;
+                    setSelectedPaperCode(code);
+                    const chosen = lozanoPapers.find((p) => p.code === code);
+                    if (chosen) {
+                      setSheetWidth(chosen.sheet_width_cm);
+                      setSheetHeight(chosen.sheet_height_cm);
+                    }
+                  }}
+                  className="w-full px-3 py-2 bg-white border border-[#C9DDD0] rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#166534]"
+                >
+                  <option value="">-- Medida manual (sin costo de papel) --</option>
+                  {lozanoPapers.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.category} · {p.name} ({p.sheet_width_cm}×{p.sheet_height_cm} cm) — $
+                      {getNetPricePerMillar(p).toLocaleString('es-MX', { minimumFractionDigits: 2 })}/millar
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="flex items-center justify-between mb-3">
                 <label className="text-xs font-black uppercase tracking-wider text-[#636E67]">
                   Medida del pliego
@@ -817,6 +876,65 @@ Pliegos calculados para ${targetRunQuantity} piezas: ${calculation.sheetsNeededN
                 <span>Pliego total: {Math.round(calculation.totalSheetAreaCm2)} cm²</span>
               </div>
             </div>
+
+            {/* Costo total del papel seleccionado (Papelera Lozano) */}
+            {selectedPaper && (
+              <div className="bg-[#153020] p-4 rounded-2xl border border-[#20C997]/40 mb-5 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#6EE7B7] uppercase tracking-wider flex items-center gap-1.5">
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Costo de Papel (Lozano)
+                  </span>
+                  <span className="text-[10px] text-[#A2C4B1] font-mono">
+                    {calculation.totalSheetsWithWaste.toLocaleString('es-MX')} pliegos totales
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="text-[11px] text-[#CFE4D6]">
+                    <span className="font-bold text-white block">{selectedPaper.name}</span>
+                    <span>
+                      Neto: ${getNetPricePerMillar(selectedPaper).toLocaleString('es-MX', { minimumFractionDigits: 2 })}/millar · $
+                      {getPricePerSheet(selectedPaper).toFixed(4)}/pliego
+                    </span>
+                  </div>
+                  <span className="text-xl sm:text-2xl font-black font-mono text-[#20C997] whitespace-nowrap">
+                    $
+                    {calculateSheetPaperCost(
+                      calculation.totalSheetsWithWaste,
+                      selectedPaper
+                    ).toLocaleString('es-MX', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                {onSendSignageToQuote && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const paperTotalCost = calculateSheetPaperCost(
+                        calculation.totalSheetsWithWaste,
+                        selectedPaper
+                      );
+                      onSendSignageToQuote(
+                        [
+                          {
+                            productCode: 'OFF-001',
+                            quantity: 1,
+                            useOverridePrice: true,
+                            overrideUnitPrice: paperTotalCost,
+                            priceSource: 'MANUAL',
+                            notes: `Papel Lozano: ${selectedPaper.name} (${selectedPaper.sheet_width_cm}×${selectedPaper.sheet_height_cm} cm) · ${calculation.totalSheetsWithWaste} pliegos (${calculation.sheetsNeededNet} netos + ${calculation.wasteSheets} merma) · ${calculation.activeTotal} pzas/pliego · ${targetRunQuantity} pzas`,
+                          },
+                        ],
+                        `Costo de papel ${selectedPaper.name} (${targetRunQuantity} pzas)`
+                      );
+                    }}
+                    className="mt-1 w-full py-2 px-3 rounded-xl bg-[#20C997]/15 hover:bg-[#20C997]/25 border border-[#20C997]/40 text-[#6EE7B7] text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <span>Enviar costo de papel al Cotizador v4</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Nota Técnica Requerida (Sin ningún texto de Printara) */}
             <div className="text-[12px] text-[#8DA695] leading-relaxed mb-6 pt-3 border-t border-[#233A2C]">

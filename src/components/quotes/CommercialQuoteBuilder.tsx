@@ -300,6 +300,11 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
         nestingUnit: item.nestingUnit || base.nestingUnit,
         nestingQuantity:
           item.nestingQuantity !== undefined ? item.nestingQuantity : base.nestingQuantity,
+        useOverridePrice:
+          item.useOverridePrice !== undefined ? item.useOverridePrice : base.useOverridePrice,
+        overrideUnitPrice:
+          item.overrideUnitPrice !== undefined ? item.overrideUnitPrice : base.overrideUnitPrice,
+        priceSource: item.priceSource || base.priceSource,
         notes: item.notes || '',
       };
     });
