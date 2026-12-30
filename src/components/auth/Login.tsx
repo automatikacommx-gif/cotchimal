@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth, AUTHORIZED_ADMIN_EMAIL, getAssignedRoleForEmail } from '../../context/AuthContext';
-import { Lock, Mail, User, ArrowRight, ShieldCheck, AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { Lock, Mail, User, ArrowRight, ShieldCheck, AlertCircle, AlertTriangle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 
 interface LoginProps {
   onSuccess?: () => void;
@@ -15,7 +15,7 @@ export const Login: React.FC<LoginProps> = ({
   isModal = false,
   onClose,
 }) => {
-  const { signIn, signInWithGoogle, signUp } = useAuth();
+  const { signIn, signInWithGoogle, signUp, logoutNotice, clearLogoutNotice } = useAuth();
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,6 +28,7 @@ export const Login: React.FC<LoginProps> = ({
   const handleGoogleLogin = async () => {
     setErrorMsg('');
     setInfoMsg('');
+    clearLogoutNotice();
     setIsSubmitting(true);
     try {
       const { error } = await signInWithGoogle();
@@ -61,6 +62,7 @@ export const Login: React.FC<LoginProps> = ({
     e.preventDefault();
     setErrorMsg('');
     setInfoMsg('');
+    clearLogoutNotice();
 
     if (!email.trim() || !password.trim()) {
       setErrorMsg('Por favor completa todos los campos requeridos');
@@ -207,6 +209,13 @@ export const Login: React.FC<LoginProps> = ({
       </div>
 
       {/* Notification Messages */}
+      {logoutNotice && !errorMsg && (
+        <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs font-semibold text-amber-900 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+          <span>{logoutNotice}</span>
+        </div>
+      )}
+
       {errorMsg && (
         <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-start gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

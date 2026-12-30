@@ -1,7 +1,10 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { UserProfile, UserRole } from '../types';
+
+export const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutos
+export const INACTIVITY_LOGOUT_MESSAGE = 'Tu sesión se cerró por inactividad.';
 
 export const AUTHORIZED_ADMIN_EMAIL = 'automatika.com.mx@gmail.com';
 export const AUTHORIZED_ADMIN_EMAILS = [
@@ -35,6 +38,8 @@ interface AuthContextType {
   session: Session | null;
   loading: boolean;
   isConfigured: boolean;
+  logoutNotice: string | null;
+  clearLogoutNotice: () => void;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signInWithGoogle: () => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: Error | null }>;
@@ -49,7 +54,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [logoutNotice, setLogoutNotice] = useState<string | null>(null);
+  const lastActivityRef = useRef<number>(Date.now());
   const isConfigured = isSupabaseConfigured();
+
+  const clearLogoutNotice = useCallback(() => {
+    setLogoutNotice(null);
+  }, []);
 
   useEffect(() => {
     if (!isConfigured) {
@@ -246,6 +257,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (error) {
         return { error: new Error(error.message) };
       }
+      setLogoutNotice(null);
       return { error: null };
     } catch (err: any) {
       return { error: err as Error };
@@ -273,6 +285,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (error) {
         return { error: new Error(error.message) };
       }
+      setLogoutNotice(null);
       return { error: null };
     } catch (err: any) {
       return { error: err as Error };
@@ -329,20 +342,104 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   /**
-   * Cierre de sesión seguro en Supabase Auth
+   * Cierre de sesión seguro en Supabase Auth y limpieza de sessionStorage
    */
-  const signOut = async () => {
-    if (isConfigured) {
-      try {
-        await supabase.auth.signOut();
-      } catch (err) {
-        console.warn('Error al cerrar sesión en Supabase:', err);
+  const performSignOut = useCallback(
+    async (notice: string | null = null) => {
+      if (isConfigured) {
+        try {
+          await supabase.auth.signOut();
+        } catch (err) {
+          console.warn('Error al cerrar sesión en Supabase:', err);
+        }
       }
-    }
-    setUser(null);
-    setSession(null);
-    setProfile(null);
-  };
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.clear();
+        } catch (err) {
+          console.warn('Error al limpiar sessionStorage:', err);
+        }
+      }
+      setUser(null);
+      setSession(null);
+      setProfile(null);
+      setLogoutNotice(notice);
+    },
+    [isConfigured]
+  );
+
+  const signOut = useCallback(async () => {
+    await performSignOut(null);
+  }, [performSignOut]);
+
+  const isAuthenticated = Boolean(user || profile);
+
+  // Cierre automático por inactividad (30 minutos sin interacción del usuario)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    lastActivityRef.current = Date.now();
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let isCancelled = false;
+
+    const triggerInactivityLogout = () => {
+      if (isCancelled) return;
+      isCancelled = true;
+      void performSignOut(INACTIVITY_LOGOUT_MESSAGE);
+    };
+
+    const scheduleTimer = (delayMs: number) => {
+      if (timeoutId) clearTimeout(timeoutId);
+      timeoutId = setTimeout(() => {
+        const elapsed = Date.now() - lastActivityRef.current;
+        if (elapsed >= INACTIVITY_TIMEOUT_MS) {
+          triggerInactivityLogout();
+        } else {
+          scheduleTimer(INACTIVITY_TIMEOUT_MS - elapsed);
+        }
+      }, delayMs);
+    };
+
+    const handleActivity = () => {
+      const now = Date.now();
+      if (now - lastActivityRef.current >= INACTIVITY_TIMEOUT_MS) {
+        triggerInactivityLogout();
+        return;
+      }
+      lastActivityRef.current = now;
+      scheduleTimer(INACTIVITY_TIMEOUT_MS);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastActivityRef.current >= INACTIVITY_TIMEOUT_MS) {
+          triggerInactivityLogout();
+        }
+      }
+    };
+
+    scheduleTimer(INACTIVITY_TIMEOUT_MS);
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      'mousemove',
+      'keydown',
+      'click',
+      'scroll',
+    ];
+    activityEvents.forEach((evt) => {
+      window.addEventListener(evt, handleActivity, { passive: true });
+    });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      isCancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      activityEvents.forEach((evt) => {
+        window.removeEventListener(evt, handleActivity);
+      });
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [isAuthenticated, performSignOut]);
 
   /**
    * Actualización de rol protegida:
@@ -380,6 +477,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         session,
         loading,
         isConfigured,
+        logoutNotice,
+        clearLogoutNotice,
         signIn,
         signInWithGoogle,
         signUp,

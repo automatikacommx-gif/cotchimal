@@ -1,5 +1,6 @@
 import React from 'react';
 import logoChimal from '../assets/logo-chimal.jpg';
+import { useAuth } from '../context/AuthContext';
 import { 
   LayoutDashboard, 
   Calculator, 
@@ -8,7 +9,8 @@ import {
   CheckSquare, 
   Settings, 
   CheckCircle,
-  PlusCircle
+  PlusCircle,
+  LogOut
 } from 'lucide-react';
 
 export type NavTab = 'resumen' | 'cotizar' | 'imposicion' | 'clientes' | 'gestion' | 'ajustes';
@@ -20,6 +22,7 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onQuickQuote }) => {
+  const { signOut } = useAuth();
   const navItems = [
     { id: 'resumen' as NavTab, label: 'Resumen', icon: LayoutDashboard },
     { id: 'cotizar' as NavTab, label: 'Cotizar', icon: Calculator },
@@ -104,6 +107,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, onQuic
             <div className="bg-[#198754] h-full w-[92%] rounded-full"></div>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            void signOut();
+          }}
+          className="w-full py-2.5 px-3.5 rounded-xl bg-white border border-[#DEE4DF] hover:bg-red-50 hover:border-red-200 text-slate-600 hover:text-red-600 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Cerrar sesión</span>
+        </button>
 
         <div className="flex items-center justify-between px-2 text-slate-500 text-[11px]">
           <span>v2.6.4 Enterprise</span>

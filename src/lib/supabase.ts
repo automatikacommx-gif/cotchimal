@@ -73,6 +73,7 @@ export const getSupabaseClient = (): SupabaseClient => {
 
   supabaseInstance = createClient(url, key, {
     auth: {
+      storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,
