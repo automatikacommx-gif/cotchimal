@@ -59,6 +59,7 @@ import {
   SheetNestingResult,
 } from '../../engine/nestingEngine';
 import type { PreloadedQuoteLine } from '../SignageVinylCalculator';
+import { ImportQuoteModal } from '../ImportQuoteModal';
 
 interface DraftLine {
   uid: string;
@@ -246,6 +247,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   const [globalDiscountPercent, setGlobalDiscountPercent] = useState<number>(0);
   const [taxMode, setTaxMode] = useState<TaxMode>('IVA_AGREGADO');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   const [activeSection, setActiveSection] = useState<CommercialSectionId>('all');
   const [productSearch, setProductSearch] = useState<string>('');
@@ -274,9 +276,8 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     }
   }, [clients, initialClient, selectedClientId]);
 
-  useEffect(() => {
-    if (!initialLines || initialLines.length === 0) return;
-    const mapped: DraftLine[] = initialLines.map((item) => {
+  const buildDraftLinesFromPreloaded = (items: PreloadedQuoteLine[]): DraftLine[] =>
+    items.map((item) => {
       const prod =
         products.find((p) => p.code === item.productCode) ||
         CATALOG_V4_SEED.find((p) => p.code === item.productCode) ||
@@ -285,18 +286,54 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
       return {
         ...base,
         quantity: item.quantity !== undefined ? item.quantity : base.quantity,
+        width: item.width !== undefined ? item.width : base.width,
+        height: item.height !== undefined ? item.height : base.height,
+        dimensionUnit: item.dimensionUnit || base.dimensionUnit,
         linearLength: item.linearLength !== undefined ? item.linearLength : base.linearLength,
         linearMode: item.linearMode || base.linearMode,
         rollWidthM: item.rollWidthM !== undefined ? item.rollWidthM : base.rollWidthM,
+        useNesting: item.useNesting !== undefined ? item.useNesting : base.useNesting,
+        nestingPieceWidth:
+          item.nestingPieceWidth !== undefined ? item.nestingPieceWidth : base.nestingPieceWidth,
+        nestingPieceHeight:
+          item.nestingPieceHeight !== undefined ? item.nestingPieceHeight : base.nestingPieceHeight,
+        nestingUnit: item.nestingUnit || base.nestingUnit,
+        nestingQuantity:
+          item.nestingQuantity !== undefined ? item.nestingQuantity : base.nestingQuantity,
         notes: item.notes || '',
       };
     });
-    setLines(mapped);
+
+  useEffect(() => {
+    if (!initialLines || initialLines.length === 0) return;
+    setLines(buildDraftLinesFromPreloaded(initialLines));
     if (initialProjectTitle) {
       setProjectTitle(initialProjectTitle);
     }
     onPreloadConsumed?.();
   }, [initialLines, initialProjectTitle, onPreloadConsumed, products]);
+
+  const handleImportedLines = (imported: PreloadedQuoteLine[], suggestedTitle: string) => {
+    const newDraftLines = buildDraftLinesFromPreloaded(imported);
+    setLines((prev) => {
+      const isFreshDefault =
+        prev.length === 1 &&
+        !prev[0].notes &&
+        prev[0].quantity === 1 &&
+        prev[0].width === 1 &&
+        prev[0].height === 1 &&
+        !prev[0].useNesting &&
+        prev[0].selectedFinishCodes.length === 0;
+      return isFreshDefault ? newDraftLines : [...prev, ...newDraftLines];
+    });
+    if (suggestedTitle) {
+      setProjectTitle((prev) => (prev.trim() ? prev : suggestedTitle));
+    }
+    onShowNotification(
+      `${newDraftLines.length} partida(s) importada(s) al cotizador. Verifica medidas y precios antes de generar.`,
+      'success'
+    );
+  };
 
   const productMap = useMemo(() => {
     const map = new Map<string, CatalogProduct>();
@@ -588,15 +625,26 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
             </div>
           </div>
 
-          <span
-            className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-full border ${
-              catalogSource === 'supabase'
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-amber-50 text-amber-800 border-amber-200'
-            }`}
-          >
-            {catalogSource === 'supabase' ? 'Catálogo Supabase v4' : 'Catálogo Local v4 (Seed)'}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsImportModalOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Importar PDF / WhatsApp</span>
+            </button>
+
+            <span
+              className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-full border ${
+                catalogSource === 'supabase'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border-amber-200'
+              }`}
+            >
+              {catalogSource === 'supabase' ? 'Catálogo Supabase v4' : 'Catálogo Local v4 (Seed)'}
+            </span>
+          </div>
         </div>
 
         {/* Cliente, proyecto, vigencia */}
@@ -1776,6 +1824,14 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           </div>
         </div>
       </div>
+
+      <ImportQuoteModal
+        isOpen={isImportModalOpen}
+        catalog={products}
+        onClose={() => setIsImportModalOpen(false)}
+        onLoadLines={handleImportedLines}
+        onShowNotification={onShowNotification}
+      />
     </div>
   );
 };

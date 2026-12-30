@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { CATALOG_V4_SEED } from '../data/catalogV4Seed';
+import {
+  buildCatalogSummary,
+  mapImportedItemsToPreloadedLines,
+} from './quoteImportService';
+
+test('1. buildCatalogSummary genera arreglo compacto con code, name, billing_unit y category', () => {
+  const summary = buildCatalogSummary(CATALOG_V4_SEED);
+  assert.equal(summary.length, CATALOG_V4_SEED.length);
+  const first = summary.find((s) => s.code === 'ECO-001');
+  assert.deepEqual(first, {
+    code: 'ECO-001',
+    name: 'Lona gran formato',
+    billing_unit: 'm2',
+    category: 'ecosolvente',
+  });
+});
+
+test('2. mapImportedItemsToPreloadedLines convierte nesting (m->cm), m², ml y omite matched_code null', () => {
+  const lines = mapImportedItemsToPreloadedLines(
+    [
+      {
+        matched_code: 'ECO-013',
+        raw_description: '1000 etiquetas de 5x10 cm laminadas',
+        quantity: 1000,
+        width_m: 0.05,
+        height_m: 0.1,
+        use_nesting: true,
+        notes: 'Con corte a registro',
+        confidence: 'HIGH',
+      },
+      {
+        matched_code: 'ECO-001',
+        raw_description: '4 lonas 2x1 m',
+        quantity: 4,
+        width_m: 2,
+        height_m: 1,
+        use_nesting: false,
+        notes: 'Con ojillos',
+        confidence: 'HIGH',
+      },
+      {
+        matched_code: 'DTF-001',
+        raw_description: 'DTF textil 2.5 m',
+        quantity: 1,
+        width_m: 2.5,
+        height_m: null,
+        use_nesting: false,
+        notes: '',
+        confidence: 'MEDIUM',
+      },
+      {
+        matched_code: null,
+        raw_description: 'Artículo desconocido',
+        quantity: 3,
+        width_m: null,
+        height_m: null,
+        use_nesting: false,
+        notes: '',
+        confidence: 'LOW',
+      },
+    ],
+    CATALOG_V4_SEED
+  );
+
+  assert.equal(lines.length, 3);
+
+  // Etiquetas -> modo acomodo en cm
+  assert.equal(lines[0].productCode, 'ECO-013');
+  assert.equal(lines[0].useNesting, true);
+  assert.equal(lines[0].nestingPieceWidth, 5);
+  assert.equal(lines[0].nestingPieceHeight, 10);
+  assert.equal(lines[0].nestingUnit, 'cm');
+  assert.equal(lines[0].nestingQuantity, 1000);
+
+  // Lonas -> área directa en m
+  assert.equal(lines[1].productCode, 'ECO-001');
+  assert.equal(lines[1].quantity, 4);
+  assert.equal(lines[1].width, 2);
+  assert.equal(lines[1].height, 1);
+  assert.equal(lines[1].dimensionUnit, 'm');
+
+  // DTF -> metros lineales
+  assert.equal(lines[2].productCode, 'DTF-001');
+  assert.equal(lines[2].linearLength, 2.5);
+  assert.equal(lines[2].linearMode, 'FRACTIONAL');
+});

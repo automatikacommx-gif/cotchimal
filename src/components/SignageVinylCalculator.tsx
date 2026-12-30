@@ -27,14 +27,22 @@ import {
   VinylLayerMode,
 } from '../engine/signageVinylEngine';
 import { normalizeToMeters } from '../engine/commercialPricingEngine';
-import { CatalogProduct, LinearPricingMode } from '../types/catalog';
+import { CatalogProduct, LengthUnit, LinearPricingMode } from '../types/catalog';
 
 export interface PreloadedQuoteLine {
   productCode: string;
   quantity?: number;
+  width?: number;
+  height?: number;
+  dimensionUnit?: LengthUnit;
   linearLength?: number;
   linearMode?: LinearPricingMode;
   rollWidthM?: number;
+  useNesting?: boolean;
+  nestingPieceWidth?: number;
+  nestingPieceHeight?: number;
+  nestingUnit?: LengthUnit;
+  nestingQuantity?: number;
   notes?: string;
   nesting?: Record<string, any> | null;
 }

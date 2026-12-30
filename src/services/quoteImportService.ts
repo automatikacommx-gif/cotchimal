@@ -1,0 +1,234 @@
+import { roundHalfUp } from '../engine/commercialPricingEngine';
+import { CatalogProduct } from '../types/catalog';
+import type { PreloadedQuoteLine } from '../components/SignageVinylCalculator';
+
+export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export const SUPPORTED_IMPORT_MIME_TYPES = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+]);
+
+export interface ImportedClientHint {
+  name?: string;
+  phone?: string;
+  email?: string;
+  rfc?: string;
+}
+
+export interface ImportedQuoteItem {
+  matched_code: string | null;
+  raw_description: string;
+  quantity: number;
+  width_m: number | null;
+  height_m: number | null;
+  use_nesting: boolean;
+  notes: string;
+  confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+  warning?: string | null;
+}
+
+export interface ParsedQuoteRequest {
+  project_title: string;
+  client_hint?: ImportedClientHint;
+  items: ImportedQuoteItem[];
+}
+
+export interface CatalogSummaryItem {
+  code: string;
+  name: string;
+  billing_unit: string;
+  category: string;
+}
+
+export function buildCatalogSummary(products: CatalogProduct[]): CatalogSummaryItem[] {
+  return products.map((p) => ({
+    code: p.code,
+    name: p.name,
+    billing_unit: p.billing_unit,
+    category: p.category,
+  }));
+}
+
+function resolveMimeType(file: File): string {
+  const raw = (file.type || '').trim().toLowerCase();
+  if (raw === 'image/jpg') return 'image/jpeg';
+  if (SUPPORTED_IMPORT_MIME_TYPES.has(raw)) return raw;
+
+  const lowerName = file.name.toLowerCase();
+  if (lowerName.endsWith('.pdf')) return 'application/pdf';
+  if (lowerName.endsWith('.png')) return 'image/png';
+  if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) return 'image/jpeg';
+  if (lowerName.endsWith('.webp')) return 'image/webp';
+  return raw;
+}
+
+export async function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
+    throw new Error('El archivo excede el tamaño máximo de 10 MB.');
+  }
+
+  const mimeType = resolveMimeType(file);
+  if (!SUPPORTED_IMPORT_MIME_TYPES.has(mimeType)) {
+    throw new Error('Formato no soportado. Sube un archivo PDF, PNG, JPG o WEBP.');
+  }
+
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx !== -1 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo seleccionado.'));
+    reader.readAsDataURL(file);
+  });
+
+  return { base64, mimeType };
+}
+
+/**
+ * Envía el texto de WhatsApp y/o archivo PDF/imagen a la Supabase Edge Function
+ * `parse-quote-request` (Gemini 2.5 Flash en servidor).
+ */
+export async function parseQuoteRequest(params: {
+  text?: string;
+  file?: File | null;
+  catalog: CatalogProduct[];
+}): Promise<ParsedQuoteRequest> {
+  const text = (params.text || '').trim();
+  const file = params.file || null;
+
+  if (!text && !file) {
+    throw new Error('Pega un mensaje de WhatsApp o sube un PDF/imagen para analizar.');
+  }
+
+  const { isSupabaseConfigured, supabase } = await import('../lib/supabase');
+  if (!isSupabaseConfigured()) {
+    throw new Error(
+      'Supabase no está configurado. Conecta tu proyecto para usar el importador inteligente con Gemini Flash.'
+    );
+  }
+
+  let fileBase64: string | undefined;
+  let mimeType: string | undefined;
+  if (file) {
+    const encoded = await fileToBase64(file);
+    fileBase64 = encoded.base64;
+    mimeType = encoded.mimeType;
+  }
+
+  const catalogSummary = buildCatalogSummary(params.catalog);
+
+  const { data, error } = await supabase.functions.invoke('parse-quote-request', {
+    body: {
+      text: text || undefined,
+      fileBase64,
+      mimeType,
+      catalogSummary,
+    },
+  });
+
+  if (error) {
+    const errMsg = error.message || 'No se pudo invocar la función parse-quote-request.';
+    if (/not found|404|failed to fetch|edge function/i.test(errMsg)) {
+      throw new Error(
+        `No se pudo conectar con la Edge Function parse-quote-request (${errMsg}). Verifica que esté desplegada en Supabase y que GEMINI_API_KEY esté configurada.`
+      );
+    }
+    throw new Error(errMsg);
+  }
+
+  if (data?.error) {
+    throw new Error(String(data.error));
+  }
+
+  return {
+    project_title:
+      typeof data?.project_title === 'string' && data.project_title.trim()
+        ? data.project_title.trim()
+        : 'Cotización importada',
+    client_hint: data?.client_hint,
+    items: Array.isArray(data?.items) ? data.items : [],
+  };
+}
+
+/**
+ * Convierte las partidas aprobadas del modal de importación en `PreloadedQuoteLine[]`
+ * listas para precargarse en `CommercialQuoteBuilder.tsx` (incluyendo modo acomodo).
+ */
+export function mapImportedItemsToPreloadedLines(
+  items: ImportedQuoteItem[],
+  catalog: CatalogProduct[]
+): PreloadedQuoteLine[] {
+  const catalogMap = new Map(catalog.map((p) => [p.code.toUpperCase(), p]));
+  const result: PreloadedQuoteLine[] = [];
+
+  for (const item of items) {
+    const code = item.matched_code?.trim().toUpperCase();
+    if (!code) continue;
+    const product = catalogMap.get(code);
+    if (!product) continue;
+
+    const qty = Number.isFinite(item.quantity) && item.quantity > 0 ? item.quantity : 1;
+    const widthM = item.width_m && item.width_m > 0 ? item.width_m : null;
+    const heightM = item.height_m && item.height_m > 0 ? item.height_m : null;
+    const notes = [item.notes?.trim() || '', item.raw_description?.trim() || '']
+      .filter(Boolean)
+      .slice(0, 2)
+      .join(' · ');
+
+    const canNest =
+      product.billing_unit === 'm2' ||
+      product.billing_unit === 'ml' ||
+      product.billing_unit === 'sheet';
+
+    if (item.use_nesting && canNest && widthM && heightM) {
+      result.push({
+        productCode: product.code,
+        quantity: 1,
+        useNesting: true,
+        nestingPieceWidth: roundHalfUp(widthM * 100, 2),
+        nestingPieceHeight: roundHalfUp(heightM * 100, 2),
+        nestingUnit: 'cm',
+        nestingQuantity: Math.max(1, Math.round(qty)),
+        rollWidthM: product.nominal_width_m || product.metadata?.roll_width_m || 1.5,
+        notes,
+      });
+      continue;
+    }
+
+    if (product.billing_unit === 'm2' && widthM && heightM) {
+      result.push({
+        productCode: product.code,
+        quantity: qty,
+        width: widthM,
+        height: heightM,
+        dimensionUnit: 'm',
+        notes,
+      });
+      continue;
+    }
+
+    if (product.billing_unit === 'ml' && (widthM || heightM)) {
+      result.push({
+        productCode: product.code,
+        quantity: qty,
+        linearLength: Math.max(widthM || 0, heightM || 0),
+        linearMode: 'FRACTIONAL',
+        notes,
+      });
+      continue;
+    }
+
+    result.push({
+      productCode: product.code,
+      quantity: qty,
+      notes,
+    });
+  }
+
+  return result;
+}
