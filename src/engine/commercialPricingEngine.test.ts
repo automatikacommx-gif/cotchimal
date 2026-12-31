@@ -504,3 +504,52 @@ test('Paso 3: Incremento comercial (Markup %) + Descuento comercial (%) + IVA 16
   assert.equal(res.tax_amount, 564.97);
   assert.equal(res.total, 4096.03);
 });
+
+test('Descuento comercial en monto fijo ($ MXN) y validación contra subtotal', () => {
+  const est = byCode('EST-003'); // $1,150
+  const taza = byCode('PRO-001'); // $65 -> 1,150 + 65*2 = 1,280.00 (subtotal base)
+  const res = calculateCommercialQuote({
+    tax_mode: 'IVA_AGREGADO',
+    tax_rate: 0.16,
+    global_discount_mode: 'AMOUNT',
+    global_discount_amount: 280,
+    lines: [
+      { product: est, quantity: 1 },
+      { product: taza, quantity: 2 },
+    ],
+  });
+
+  // 1,280 - 280 = 1,000.00 | IVA 16% = 160.00 | Total = 1,160.00
+  assert.equal(res.global_discount_mode, 'AMOUNT');
+  assert.equal(res.subtotal_with_markup, 1280.0);
+  assert.equal(res.global_discount_amount, 280.0);
+  assert.equal(res.subtotal, 1000.0);
+  assert.equal(res.tax_amount, 160.0);
+  assert.equal(res.total, 1160.0);
+
+  // Exceder el subtotal debe lanzar error controlado
+  assert.throws(
+    () =>
+      calculateCommercialQuote({
+        tax_mode: 'IVA_AGREGADO',
+        tax_rate: 0.16,
+        global_discount_mode: 'AMOUNT',
+        global_discount_amount: 1500,
+        lines: [{ product: est, quantity: 1 }],
+      }),
+    /no puede exceder el subtotal base/i
+  );
+
+  // Monto negativo debe lanzar error controlado
+  assert.throws(
+    () =>
+      calculateCommercialQuote({
+        tax_mode: 'IVA_AGREGADO',
+        tax_rate: 0.16,
+        global_discount_mode: 'AMOUNT',
+        global_discount_amount: -50,
+        lines: [{ product: est, quantity: 1 }],
+      }),
+    /Descuento fijo inválido/i
+  );
+});

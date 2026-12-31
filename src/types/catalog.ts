@@ -53,6 +53,8 @@ export type PriceSource = 'TARIFARIO' | 'MANUAL' | 'NEGOCIADO';
 
 export type TaxMode = 'IVA_AGREGADO' | 'IVA_INCLUIDO';
 
+export type DiscountMode = 'PERCENT' | 'AMOUNT';
+
 export interface PriceList {
   id?: string;
   version: number;
@@ -208,6 +210,10 @@ export interface CommercialQuoteInput {
   global_markup_percent?: number;
   /** Descuento global porcentual sobre el subtotal con incremento (0 - 100) */
   global_discount_percent?: number;
+  /** Modo de descuento global: porcentaje ('PERCENT') o monto fijo MXN ('AMOUNT') */
+  global_discount_mode?: DiscountMode;
+  /** Monto fijo de descuento global en MXN cuando global_discount_mode === 'AMOUNT' */
+  global_discount_amount?: number;
   /** Tasa de IVA (default 0.16) */
   tax_rate?: number;
   /** 'IVA_AGREGADO' suma 16%, 'IVA_INCLUIDO' desglosa sin duplicar */
@@ -223,6 +229,7 @@ export interface CommercialQuoteResult {
   global_markup_percent: number;
   global_markup_amount: number;
   subtotal_with_markup: number;
+  global_discount_mode: DiscountMode;
   global_discount_percent: number;
   global_discount_amount: number;
   discount_total: number;

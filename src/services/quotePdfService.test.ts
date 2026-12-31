@@ -285,3 +285,29 @@ test('8. generateQuotePdfBytes renderiza Cliente Común como Público en General
   const bytes = await generateQuotePdfBytes(quote, templateBytes);
   assert.ok(bytes.byteLength > 20000);
 });
+
+test('9. generateQuotePdfBytes imprime descuento comercial en monto fijo MXN entre Subtotal e IVA', async () => {
+  const quote = makeSampleQuote({
+    subtotal: 1000,
+    discount_amount: 196,
+    tax_amount: 160,
+    total: 1160,
+    items: [
+      {
+        description: 'ECO-003 · Vinil impreso alta res',
+        quantity: 1,
+        unit: 'Lote',
+        unit_price: 1196,
+        subtotal: 1196,
+        pricing_snapshot: {
+          global_discount_mode: 'AMOUNT',
+          global_discount_amount: 196,
+        },
+      },
+    ],
+  });
+  const bytes = await generateQuotePdfBytes(quote, templateBytes);
+  assert.ok(bytes.byteLength > 20000);
+  const doc = await PDFDocument.load(bytes);
+  assert.equal(doc.getPageCount(), 1);
+});

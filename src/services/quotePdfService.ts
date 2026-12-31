@@ -771,13 +771,29 @@ export async function generateQuotePdfBytes(
   // ---------------------------------------------------------------------------
   // Bloque inferior: Observaciones (izq.) + Totales (der.) — sin dividirse
   // ---------------------------------------------------------------------------
-  const hasDiscount = Number(quote.discount_amount) > 0;
+  const taxRateLabel = Number(quote.tax_rate) > 0 ? `${Number(quote.tax_rate)}%` : '16%';
+  const isTaxIncluded = quote.tax_mode === 'IVA_INCLUIDO';
+  const discountNum = Number(quote.discount_amount || 0);
+  const subtotalNum = Number(quote.subtotal || 0);
+  const hasDiscount = discountNum > 0;
+  const itemsSubtotalSum = items.reduce((sum, item) => sum + Number(item.subtotal || 0), 0);
+  const isGlobalDiscountFromItems =
+    hasDiscount && !isTaxIncluded && itemsSubtotalSum > subtotalNum + 0.01;
+  const discountMetaSnap = items.find(
+    (item) => item.pricing_snapshot?.global_discount_mode
+  )?.pricing_snapshot;
+  const discountLabel =
+    discountMetaSnap?.global_discount_mode === 'PERCENT' &&
+    Number(discountMetaSnap?.global_discount_percent) > 0
+      ? `Descuento (${Number(discountMetaSnap.global_discount_percent)}%):`
+      : 'Descuento comercial:';
+
   const totalsWidth = 210;
   const notesWidth = contentWidth - totalsWidth - 18;
   const observationsText = getCleanObservations(quote);
   const obsLines = wrapText(observationsText, fontRegular, 7.6, notesWidth - 18);
 
-  const totalsRowsCount = hasDiscount ? 3 : 2;
+  const totalsRowsCount = isGlobalDiscountFromItems ? 4 : hasDiscount ? 3 : 2;
   const totalsHeight = 16 + totalsRowsCount * 16 + 26;
   const notesHeight = Math.max(totalsHeight, 30 + obsLines.length * 10.5);
   const footerBlockHeight = Math.max(totalsHeight, notesHeight);
@@ -839,14 +855,22 @@ export async function generateQuotePdfBytes(
 
   let tY = blockTopY - 16;
   page.drawText('Subtotal:', { x: totalsX + 10, y: tY, size: 8.5, font: fontRegular, color: COLOR_TEXT });
-  drawRightAligned(page, formatCurrency(quote.subtotal), rightEdgeX - 10, tY, fontBold, 8.6, COLOR_DARK);
+  drawRightAligned(
+    page,
+    formatCurrency(isGlobalDiscountFromItems ? itemsSubtotalSum : subtotalNum),
+    rightEdgeX - 10,
+    tY,
+    fontBold,
+    8.6,
+    COLOR_DARK
+  );
   tY -= 16;
 
   if (hasDiscount) {
-    page.drawText('Descuento:', { x: totalsX + 10, y: tY, size: 8.5, font: fontRegular, color: COLOR_AMBER });
+    page.drawText(discountLabel, { x: totalsX + 10, y: tY, size: 8.5, font: fontRegular, color: COLOR_AMBER });
     drawRightAligned(
       page,
-      `-${formatCurrency(quote.discount_amount)}`,
+      `-${formatCurrency(discountNum)}`,
       rightEdgeX - 10,
       tY,
       fontBold,
@@ -856,8 +880,12 @@ export async function generateQuotePdfBytes(
     tY -= 16;
   }
 
-  const taxRateLabel = Number(quote.tax_rate) > 0 ? `${Number(quote.tax_rate)}%` : '16%';
-  const isTaxIncluded = quote.tax_mode === 'IVA_INCLUIDO';
+  if (isGlobalDiscountFromItems) {
+    page.drawText('Subtotal neto:', { x: totalsX + 10, y: tY, size: 8.5, font: fontRegular, color: COLOR_TEXT });
+    drawRightAligned(page, formatCurrency(subtotalNum), rightEdgeX - 10, tY, fontBold, 8.6, COLOR_DARK);
+    tY -= 16;
+  }
+
   const taxLabel = isTaxIncluded ? `IVA incluido (${taxRateLabel}):` : `IVA (${taxRateLabel}):`;
   page.drawText(taxLabel, { x: totalsX + 10, y: tY, size: 8.5, font: fontRegular, color: COLOR_TEXT });
   drawRightAligned(page, formatCurrency(quote.tax_amount), rightEdgeX - 10, tY, fontBold, 8.6, COLOR_DARK);

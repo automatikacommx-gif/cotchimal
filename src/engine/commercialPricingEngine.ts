@@ -8,6 +8,7 @@ import {
   CommercialLineSnapshot,
   CommercialQuoteInput,
   CommercialQuoteResult,
+  DiscountMode,
   LengthUnit,
   LineFinishInput,
   PriceSource,
@@ -635,7 +636,7 @@ export function calculateCommercialQuote(input: CommercialQuoteInput): Commercia
       `Incremento comercial inválido (${globalMarkupPercent}%). Debe ser >= 0.`
     );
   }
-  const globalDiscountPercent = validateDiscount(input.global_discount_percent, 'subtotal global');
+  const globalDiscountMode: DiscountMode = input.global_discount_mode || 'PERCENT';
   const priceListVersion = input.price_list_version ?? 4;
 
   const lines = input.lines.map((line) => calculateCommercialLine(line, priceListVersion));
@@ -660,11 +661,32 @@ export function calculateCommercialQuote(input: CommercialQuoteInput): Commercia
   );
   const globalMarkupAmount = roundHalfUp(subtotalWithMarkup - subtotalAfterLineDiscounts, 2);
 
-  // Subtotal_neto = Subtotal_con_incremento * (1 - descuento_pct / 100)
-  const globalDiscountAmount = roundHalfUp(
-    subtotalWithMarkup * (globalDiscountPercent / 100),
-    2
-  );
+  // Descuento global en porcentaje (%) o monto fijo ($ MXN)
+  let globalDiscountPercent = 0;
+  let globalDiscountAmount = 0;
+
+  if (globalDiscountMode === 'AMOUNT') {
+    const rawAmount = input.global_discount_amount ?? 0;
+    if (!Number.isFinite(rawAmount) || rawAmount < 0) {
+      throw new PricingValidationError(
+        `Descuento fijo inválido ($${rawAmount}). Debe ser mayor o igual a $0.00.`
+      );
+    }
+    if (rawAmount > subtotalWithMarkup + 1e-6) {
+      throw new PricingValidationError(
+        `El descuento comercial ($${roundHalfUp(rawAmount, 2).toFixed(2)}) no puede exceder el subtotal base ($${subtotalWithMarkup.toFixed(2)}).`
+      );
+    }
+    globalDiscountAmount = roundHalfUp(Math.min(rawAmount, subtotalWithMarkup), 2);
+    globalDiscountPercent =
+      subtotalWithMarkup > 0 ? roundHalfUp((globalDiscountAmount / subtotalWithMarkup) * 100, 2) : 0;
+  } else {
+    globalDiscountPercent = validateDiscount(input.global_discount_percent, 'subtotal global');
+    globalDiscountAmount = roundHalfUp(
+      subtotalWithMarkup * (globalDiscountPercent / 100),
+      2
+    );
+  }
   const discountTotal = roundHalfUp(lineDiscountsTotal + globalDiscountAmount, 2);
   const netAfterDiscounts = roundHalfUp(subtotalWithMarkup - globalDiscountAmount, 2);
 
@@ -691,6 +713,7 @@ export function calculateCommercialQuote(input: CommercialQuoteInput): Commercia
     global_markup_percent: globalMarkupPercent,
     global_markup_amount: globalMarkupAmount,
     subtotal_with_markup: subtotalWithMarkup,
+    global_discount_mode: globalDiscountMode,
     global_discount_percent: globalDiscountPercent,
     global_discount_amount: globalDiscountAmount,
     discount_total: discountTotal,

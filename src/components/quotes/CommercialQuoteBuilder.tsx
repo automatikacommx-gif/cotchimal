@@ -20,6 +20,7 @@ import {
   ApparelSizeBreakdown,
   CatalogProduct,
   CommercialLineInput,
+  DiscountMode,
   LengthUnit,
   LinearPricingMode,
   M2PricingMethod,
@@ -270,7 +271,9 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   });
   const [observations, setObservations] = useState('');
   const [globalMarkupPercent, setGlobalMarkupPercent] = useState<number>(0);
+  const [globalDiscountMode, setGlobalDiscountMode] = useState<DiscountMode>('PERCENT');
   const [globalDiscountPercent, setGlobalDiscountPercent] = useState<number>(0);
+  const [globalDiscountFixedAmount, setGlobalDiscountFixedAmount] = useState<number>(0);
   const [taxMode, setTaxMode] = useState<TaxMode>('IVA_AGREGADO');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -538,7 +541,9 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
       const res = calculateCommercialQuote({
         lines: engineLines,
         global_markup_percent: globalMarkupPercent,
-        global_discount_percent: globalDiscountPercent,
+        global_discount_mode: globalDiscountMode,
+        global_discount_percent: globalDiscountMode === 'PERCENT' ? globalDiscountPercent : undefined,
+        global_discount_amount: globalDiscountMode === 'AMOUNT' ? globalDiscountFixedAmount : undefined,
         tax_rate: 0.16,
         tax_mode: taxMode,
         price_list_version: priceList.version,
@@ -553,7 +558,18 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
             : err?.message || 'Error calculando cotización.',
       };
     }
-  }, [lines, productMap, products, nestingByLine, globalMarkupPercent, globalDiscountPercent, taxMode, priceList.version]);
+  }, [
+    lines,
+    productMap,
+    products,
+    nestingByLine,
+    globalMarkupPercent,
+    globalDiscountMode,
+    globalDiscountPercent,
+    globalDiscountFixedAmount,
+    taxMode,
+    priceList.version,
+  ]);
 
   const handleSave = async (isDraft: boolean) => {
     if (!selectedClientId) {
@@ -629,6 +645,13 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
         pricing_snapshot: {
           ...l.snapshot,
           global_markup_percent: globalMarkupPercent > 0 ? globalMarkupPercent : undefined,
+          global_discount_mode: calculation.global_discount_amount > 0 ? globalDiscountMode : undefined,
+          global_discount_percent:
+            calculation.global_discount_amount > 0 && globalDiscountMode === 'PERCENT'
+              ? calculation.global_discount_percent
+              : undefined,
+          global_discount_amount:
+            calculation.global_discount_amount > 0 ? calculation.global_discount_amount : undefined,
         },
       };
     });
@@ -1865,43 +1888,114 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           </div>
 
           <div className="p-3 rounded-2xl bg-[#F8FAF8] border border-[#E4EAE5] flex flex-col gap-2">
-            <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
-              Descuento comercial (%)
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {DISCOUNT_PRESETS.map((preset) => {
-                const active = globalDiscountPercent === preset.value;
-                return (
-                  <button
-                    key={preset.value}
-                    type="button"
-                    onClick={() => setGlobalDiscountPercent(preset.value)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-rose-600 text-white border-rose-600'
-                        : 'bg-white text-slate-600 border-slate-200 hover:border-rose-400'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-              <div className="inline-flex items-center gap-1 ml-auto">
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.5"
-                  value={globalDiscountPercent}
-                  onChange={(e) =>
-                    setGlobalDiscountPercent(Math.min(100, Math.max(0, Number(e.target.value) || 0)))
-                  }
-                  className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg font-mono font-bold text-xs text-right"
-                  aria-label="Descuento comercial porcentaje"
-                />
-                <span className="text-xs font-bold text-slate-500">%</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                Descuento comercial ({globalDiscountMode === 'AMOUNT' ? '$ MXN' : '%'})
+              </span>
+              <div
+                className="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5"
+                role="group"
+                aria-label="Modo de descuento comercial"
+              >
+                <button
+                  type="button"
+                  onClick={() => setGlobalDiscountMode('PERCENT')}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                    globalDiscountMode === 'PERCENT'
+                      ? 'bg-rose-600 text-white'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  %
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGlobalDiscountMode('AMOUNT')}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                    globalDiscountMode === 'AMOUNT'
+                      ? 'bg-rose-600 text-white'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  $ MXN
+                </button>
               </div>
             </div>
+
+            {globalDiscountMode === 'PERCENT' ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {DISCOUNT_PRESETS.map((preset) => {
+                  const active = globalDiscountPercent === preset.value;
+                  return (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() => setGlobalDiscountPercent(preset.value)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-rose-400'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+                <div className="inline-flex items-center gap-1 ml-auto">
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={globalDiscountPercent}
+                    onChange={(e) =>
+                      setGlobalDiscountPercent(Math.min(100, Math.max(0, Number(e.target.value) || 0)))
+                    }
+                    className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg font-mono font-bold text-xs text-right"
+                    aria-label="Descuento comercial porcentaje"
+                  />
+                  <span className="text-xs font-bold text-slate-500">%</span>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[130px]">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                    $
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={globalDiscountFixedAmount === 0 ? '' : globalDiscountFixedAmount}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setGlobalDiscountFixedAmount(Number.isFinite(val) && val >= 0 ? val : 0);
+                    }}
+                    placeholder="0.00"
+                    className="w-full pl-6 pr-12 py-1.5 bg-white border border-slate-200 rounded-lg font-mono font-bold text-xs text-right focus:outline-none focus:border-rose-500"
+                    aria-label="Descuento comercial monto fijo MXN"
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 pointer-events-none">
+                    MXN
+                  </span>
+                </div>
+                {globalDiscountFixedAmount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setGlobalDiscountFixedAmount(0)}
+                    className="px-2 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:border-rose-400 cursor-pointer"
+                  >
+                    Limpiar
+                  </button>
+                )}
+                {calculation && globalDiscountFixedAmount > 0 && (
+                  <span className="text-[11px] font-semibold text-rose-600 ml-auto">
+                    ≈ {calculation.global_discount_percent.toFixed(2)}% del subtotal
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -1954,7 +2048,11 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
             )}
             {calculation && calculation.global_discount_amount > 0 && (
               <div className="flex justify-between text-rose-600 font-semibold">
-                <span>Descuento ({calculation.global_discount_percent}%):</span>
+                <span>
+                  {calculation.global_discount_mode === 'PERCENT'
+                    ? `Descuento comercial (${calculation.global_discount_percent}%):`
+                    : 'Descuento comercial:'}
+                </span>
                 <span className="font-mono">-${calculation.global_discount_amount.toFixed(2)}</span>
               </div>
             )}
