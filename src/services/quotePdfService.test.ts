@@ -8,6 +8,7 @@ import {
   buildPdfFilename,
   buildQuoteWhatsAppUrl,
   generateQuotePdfBytes,
+  getCleanItemDescription,
   getCleanItemSubtitle,
   getCleanObservations,
   getCleanProjectTitle,
@@ -96,6 +97,15 @@ test('2. getCleanObservations y getCleanItemSubtitle omiten texto técnico inter
   assert.equal(getCleanItemSubtitle('Tarifario v4 · Acabados: Laminado vinil'), 'Acabados: Laminado vinil');
   assert.equal(getCleanItemSubtitle('Precio NEGOCIADO · Acabados: Corte a registro'), 'Acabados: Corte a registro');
   assert.equal(getCleanItemSubtitle('Tarifario v4'), '');
+  assert.equal(getCleanItemDescription('UV-001 · Lona UV'), 'Lona UV');
+  assert.equal(
+    getCleanItemDescription('ECO-003 · Vinil impreso alta res (2×1 m)'),
+    'Vinil impreso alta res (2×1 m)'
+  );
+  assert.equal(
+    getCleanItemDescription('OFF-013 · Volante 4x1 · 1/4 de carta · Couché 150g'),
+    'Volante 4x1 · 1/4 de carta · Couché 150g'
+  );
 });
 
 test('2b. getCleanProjectTitle conserva título del vendedor y reemplaza Tarifario v4 con nombre comercial', () => {

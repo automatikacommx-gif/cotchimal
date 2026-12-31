@@ -129,15 +129,20 @@ export function getCleanObservations(quote: Pick<Quote, 'observations' | 'techni
 }
 
 /**
- * Limpia prefijos de códigos internos (ej. "UV-001 · Lona UV" -> "Lona UV").
+ * Remueve el código interno inicial de un producto (ej. "UV-001 · Lona UV (2×1 m)" -> "Lona UV (2×1 m)")
+ * conservando intacto el nombre comercial y sus especificaciones.
  */
 export function stripProductCodePrefix(raw?: string | null): string {
   const cleaned = sanitizePdfText(raw);
   if (!cleaned) return '';
-  return cleaned
-    .replace(/^[A-Z]{2,6}-\d{2,4}\s*[·\-—:|]\s*/i, '')
-    .split(/\s+\(/)[0]
-    .trim();
+  return cleaned.replace(/^[A-Z]{2,6}-\d{2,4}\s*[·\-—:|]\s*/i, '').trim();
+}
+
+/**
+ * Nombre comercial limpio para la columna DESCRIPCIÓN de la tabla de partidas en PDF y WhatsApp.
+ */
+export function getCleanItemDescription(raw?: string | null): string {
+  return stripProductCodePrefix(raw) || 'Partida sin descripción';
 }
 
 /**
@@ -164,7 +169,7 @@ export function getCleanProjectTitle(
   }
 
   const firstItemName =
-    stripProductCodePrefix(items[0]?.description) ||
+    stripProductCodePrefix(items[0]?.description).split(/\s+\(/)[0].trim() ||
     sanitizePdfText(items[0]?.description) ||
     'Cotización comercial';
 
@@ -270,7 +275,7 @@ export function buildQuoteWhatsAppUrl(quote: Quote): string {
       const detailLine = getQuoteItemDetailLine(item);
       const detailSuffix = detailLine ? ` — ${detailLine}` : '';
       lines.push(
-        `• ${item.description} (${formatQuantity(item.quantity)} ${item.unit})${detailSuffix} — ${formatCurrency(item.subtotal)}`
+        `• ${getCleanItemDescription(item.description)} (${formatQuantity(item.quantity)} ${item.unit})${detailSuffix} — ${formatCurrency(item.subtotal)}`
       );
     }
     if (items.length > previewItems.length) {
@@ -649,7 +654,7 @@ export async function generateQuotePdfBytes(
   } else {
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const descLines = wrapText(item.description || 'Partida sin descripción', fontBold, 8.3, cols.descWidth);
+      const descLines = wrapText(getCleanItemDescription(item.description), fontBold, 8.3, cols.descWidth);
       const subtitle = getQuoteItemDetailLine(item);
       const subLines = subtitle ? wrapText(subtitle, fontRegular, 7.2, cols.descWidth) : [];
 
