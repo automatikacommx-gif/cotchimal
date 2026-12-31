@@ -6,4 +6,4 @@ coverage/
 *.log
 .env*
 !.env.example
-docs/referencias/lozano-nov-2026.pdf
+docs/referencias/*.pdf

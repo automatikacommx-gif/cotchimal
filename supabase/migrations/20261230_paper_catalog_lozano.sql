@@ -52,7 +52,7 @@ INSERT INTO public.paper_catalog_lozano (
     is_active
 )
 VALUES
-    -- BOND (4) — Lista Nº 11 (23 Nov 2026)
+    -- BOND (4) — Lista Nº 12 (21 Dic 2026)
     ('LOZ-BOND-75-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 75 g (BB36E)',              '75 g',   57,  87,  1113.00, 0, false, true),
     ('LOZ-BOND-75-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 75 g (BB50E)',              '75 g',   70,  95,  1499.00, 0, false, true),
     ('LOZ-BOND-90-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 90 g (BB44E)',              '90 g',   57,  87,  1350.00, 0, false, true),
@@ -67,9 +67,9 @@ VALUES
     ('LOZ-COU-300-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante 300 g (Q2C19970)',     '300 g',  70,  95,  5317.00, 0, false, true),
 
     -- SULFATADA 1C MULTICAPA ZENITH (3)
-    ('LOZ-SUL-12P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 1C 12 pts (SBS1C)', '12 pts', 70,  95,  5133.00, 0, false, true),
-    ('LOZ-SUL-14P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 1C 14 pts (SBS1C)', '14 pts', 70,  95,  4946.00, 0, false, true),
-    ('LOZ-SUL-16P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 1C 16 pts (SBS1C)', '16 pts', 70,  95,  5297.00, 0, false, true),
+    ('LOZ-SUL-12P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 1C 12 pts (SBS1C)', '12 pts', 70,  95,  5594.00, 0, false, true),
+    ('LOZ-SUL-14P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 1C 14 pts (SBS1C)', '14 pts', 70,  95,  5320.00, 0, false, true),
+    ('LOZ-SUL-16P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 1C 16 pts (SBS1C)', '16 pts', 70,  95,  5760.00, 0, false, true),
 
     -- OPALINA ULTRA BLANCA VANGOGH (2)
     ('LOZ-OPA-125-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Opalina',   'Opalina Blanca 125 g (POPA57)',         '125 g',  57,  87,  3631.00, 0, false, true),

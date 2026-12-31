@@ -61,14 +61,14 @@ export interface LozanoPaperUpdateInput {
   sheet_height_cm?: number;
 }
 
-export const LOZANO_LIST_LABEL = 'Lozano · Lista Nº 11 (Nov 2026)';
+export const LOZANO_LIST_LABEL = 'Lozano · Lista Nº 12 (21 Dic 2026)';
 
 const TABLE_NAME = 'paper_catalog_lozano';
-const CACHE_KEY = 'chimal_paper_catalog_lozano_v2_nov2026';
+const CACHE_KEY = 'chimal_paper_catalog_lozano_v3_no12_dic2026';
 const CACHE_TTL_MS = 60 * 1000;
 
 /**
- * Catálogo base de Papelerías Lozano — Lista oficial Nº 11 (23 de noviembre de 2026).
+ * Catálogo base de Papelerías Lozano — Lista oficial Nº 12 (21 de diciembre de 2026).
  * Precios de lista regulares por millar (MXN) antes de descuento + IVA (sin precios de oferta).
  */
 export const PAPER_CATALOG_LOZANO_SEED: LozanoPaper[] = [
@@ -87,9 +87,9 @@ export const PAPER_CATALOG_LOZANO_SEED: LozanoPaper[] = [
   { code: 'LOZ-COU-300-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante 300 g (Q2C19970)', grammage: '300 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5317, discount_pct: 0, includes_iva: false, is_active: true },
 
   // Sulfatada 1C Multicapa Zenith (3) — Pág. 8 (SBS1C 11.80, 13.70, 15.70 pts · con hojeado)
-  { code: 'LOZ-SUL-12P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 1C 12 pts (SBS1C)', grammage: '12 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5133, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-SUL-14P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 1C 14 pts (SBS1C)', grammage: '14 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 4946, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-SUL-16P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 1C 16 pts (SBS1C)', grammage: '16 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5297, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-SUL-12P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 1C 12 pts (SBS1C)', grammage: '12 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5594, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-SUL-14P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 1C 14 pts (SBS1C)', grammage: '14 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5320, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-SUL-16P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 1C 16 pts (SBS1C)', grammage: '16 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5760, discount_pct: 0, includes_iva: false, is_active: true },
 
   // Opalina Ultra Blanca VanGogh (2) — Pág. 15 (POPA57, COPA56)
   { code: 'LOZ-OPA-125-5787', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Opalina', name: 'Opalina Blanca 125 g (POPA57)', grammage: '125 g', sheet_width_cm: 57, sheet_height_cm: 87, price_per_millar: 3631, discount_pct: 0, includes_iva: false, is_active: true },
