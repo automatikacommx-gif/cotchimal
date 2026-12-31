@@ -45,7 +45,7 @@ export const CommercialSectionBar: React.FC<CommercialSectionBarProps> = ({
   onSelect,
 }) => {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-nowrap overflow-x-auto pb-1.5 -mx-1 px-1 gap-2 sm:flex-wrap sm:overflow-visible sm:pb-0 sm:mx-0 sm:px-0 items-center">
       {COMMERCIAL_SECTIONS.map((section) => {
         const Icon = SECTION_ICONS[section.id];
         const isActive = activeSection === section.id;
@@ -57,7 +57,7 @@ export const CommercialSectionBar: React.FC<CommercialSectionBarProps> = ({
             type="button"
             onClick={() => onSelect(section.id)}
             aria-pressed={isActive}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
               isActive
                 ? 'bg-[#166534] text-white border-[#166534] shadow-sm'
                 : 'bg-[#F8FAF8] hover:bg-[#EFF5F0] text-slate-700 border-[#DEE4DF] hover:border-[#B7C9BC]'

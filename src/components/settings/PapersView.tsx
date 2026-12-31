@@ -425,7 +425,7 @@ export const PapersView: React.FC<PapersViewProps> = ({ onShowToast }) => {
       {/* ========================================================================= */}
       {isCatalogModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-2xl w-full border border-slate-200 shadow-2xl flex flex-col gap-5 max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-2xl w-[95vw] sm:w-full border border-slate-200 shadow-2xl flex flex-col gap-5 max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-[#10B981] flex items-center justify-center">
@@ -526,7 +526,7 @@ export const PapersView: React.FC<PapersViewProps> = ({ onShowToast }) => {
       {/* ========================================================================= */}
       {isFamilyModalOpen && editingFamily && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full border border-slate-200 shadow-2xl flex flex-col gap-5 max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-xl w-[95vw] sm:w-full border border-slate-200 shadow-2xl flex flex-col gap-5 max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-black text-[#262422]">

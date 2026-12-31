@@ -155,7 +155,7 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in">
-      <div className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden max-h-[92vh] flex flex-col">
+      <div className="bg-white w-[95vw] sm:w-full max-w-4xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 bg-[#F8FAF8] border-b border-[#E4EAE5] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">

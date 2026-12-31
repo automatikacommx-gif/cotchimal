@@ -593,7 +593,7 @@ export const RollImpositionCalculator: React.FC<RollImpositionCalculatorProps> =
                   <div className="w-full overflow-x-auto">
                     <svg
                       viewBox={`0 0 ${preview.svgWidth} ${preview.svgHeight}`}
-                      className="w-full h-auto max-h-[380px] select-none"
+                      className="w-full h-auto max-w-full max-h-[380px] select-none"
                       role="img"
                       aria-label="Diagrama de acomodo en rollo"
                     >

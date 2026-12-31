@@ -794,7 +794,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
         />
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 pt-1 border-t border-slate-100">
-          <div className="flex flex-col gap-1 sm:w-64">
+          <div className="flex flex-col gap-1 w-full sm:w-64">
             <label className="text-[10px] font-bold text-slate-500 uppercase">Buscar rápido</label>
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -803,7 +803,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                 value={productSearch}
                 onChange={(e) => setProductSearch(e.target.value)}
                 placeholder="Ej. micro, volante, lona..."
-                className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:bg-white focus:border-[#166534]"
+                className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:bg-white focus:border-[#166534]"
               />
               {productSearch && (
                 <button
@@ -818,7 +818,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1 flex-1">
+          <div className="flex flex-col gap-1 w-full flex-1 min-w-0">
             <label className="text-[10px] font-bold text-slate-500 uppercase">
               Producto del Tarifario v{priceList.version}
             </label>
@@ -826,7 +826,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
               value={filteredCatalog.some((p) => p.code === newProductCode) ? newProductCode : ''}
               onChange={(e) => setNewProductCode(e.target.value)}
               disabled={filteredCatalog.length === 0}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#166534] disabled:opacity-60"
+              className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#166534] disabled:opacity-60"
             >
               {filteredCatalog.length === 0 ? (
                 <option value="">Sin productos que coincidan con la búsqueda</option>
@@ -847,7 +847,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
             type="button"
             onClick={handleAddLine}
             disabled={filteredCatalog.length === 0}
-            className="px-4 py-2 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" /> Agregar partida
           </button>
@@ -888,8 +888,8 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
               key={line.uid}
               className="bg-white rounded-2xl border border-[#DEE4DF] p-4 sm:p-5 flex flex-col gap-3 shadow-2xs"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                <div className="flex-1 min-w-0 w-full">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-[#E8F5E9] text-[#0F5132]">
                       {prod.code}
@@ -970,8 +970,8 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className="text-right">
+                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 w-full sm:w-auto pt-2 sm:pt-0 border-t border-slate-100 sm:border-t-0">
+                  <div className="text-left sm:text-right">
                     <span className="text-[10px] text-slate-400 uppercase block font-bold">Subtotal partida</span>
                     <span className="font-mono text-sm font-black text-[#0F5132]">
                       ${computed ? computed.subtotal.toFixed(2) : '—'}
@@ -1542,7 +1542,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                     step="any"
                     value={line.quantity}
                     onChange={(e) => updateLine(line.uid, { quantity: Number(e.target.value) })}
-                    className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                    className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
                   />
                 </div>
 
@@ -1563,7 +1563,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                             });
                           }
                         }}
-                        className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                        className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
                       >
                         <option value="NET_AREA">Área neta</option>
                         <option value="ROLL_CONSUMPTION">Rollo completo</option>
@@ -1580,7 +1580,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                           step="any"
                           value={line.directAreaM2}
                           onChange={(e) => updateLine(line.uid, { directAreaM2: Number(e.target.value) })}
-                          className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                          className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
                         />
                       </div>
                     ) : (
@@ -1593,7 +1593,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                             step="any"
                             value={line.width}
                             onChange={(e) => updateLine(line.uid, { width: Number(e.target.value) })}
-                            className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                            className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
                           />
                         </div>
                         <div className="flex flex-col gap-1">
@@ -1604,7 +1604,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                             step="any"
                             value={line.height}
                             onChange={(e) => updateLine(line.uid, { height: Number(e.target.value) })}
-                            className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                            className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
                           />
                         </div>
                         <div className="flex flex-col gap-1">
@@ -1614,7 +1614,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                             onChange={(e) =>
                               updateLine(line.uid, { dimensionUnit: e.target.value as LengthUnit })
                             }
-                            className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                            className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
                           >
                             <option value="m">m</option>
                             <option value="cm">cm</option>
@@ -1633,7 +1633,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                               onChange={(e) =>
                                 updateLine(line.uid, { rollWidthM: Number(e.target.value) })
                               }
-                              className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                              className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
                             />
                           </div>
                         )}
@@ -1652,7 +1652,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                         step="any"
                         value={line.linearLength}
                         onChange={(e) => updateLine(line.uid, { linearLength: Number(e.target.value) })}
-                        className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                        className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
                       />
                     </div>
                     <div className="flex flex-col gap-1">
@@ -1662,7 +1662,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                         onChange={(e) =>
                           updateLine(line.uid, { linearMode: e.target.value as LinearPricingMode })
                         }
-                        className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                        className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
                       >
                         <option value="FRACTIONAL">Fraccional</option>
                         <option value="CEIL_METER">Metro cerrado ↑</option>
@@ -1681,7 +1681,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                       value={line.promoTechnique}
                       onChange={(e) => updateLine(line.uid, { promoTechnique: e.target.value })}
                       placeholder="Ej. Sublimación, Grabado láser, DTF UV..."
-                      className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                      className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
                     />
                   </div>
                 )}
@@ -1697,7 +1697,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                     onChange={(e) =>
                       updateLine(line.uid, { discountPercent: Number(e.target.value) })
                     }
-                    className="px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
+                    className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold"
                   />
                 </div>
               </div>
@@ -1975,21 +1975,21 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-3 border-t border-slate-100">
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold cursor-pointer"
           >
             Cancelar
           </button>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
             <button
               type="button"
               disabled={isSubmitting || lines.length === 0 || Boolean(calcError)}
               onClick={() => handleSave(true)}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Save className="w-4 h-4" /> Guardar Borrador
             </button>
@@ -1997,7 +1997,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
               type="button"
               disabled={isSubmitting || lines.length === 0 || Boolean(calcError)}
               onClick={() => handleSave(false)}
-              className="px-6 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-6 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <CheckCircle2 className="w-4 h-4" />
               {isSubmitting ? 'Guardando...' : 'Generar Cotización v4'}

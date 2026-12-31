@@ -18,7 +18,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-[#FFFDF9] rounded-3xl p-6 sm:p-8 border border-[#E9E4D9] shadow-2xl flex flex-col items-center text-center">
+      <div className="w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#FFFDF9] rounded-3xl p-6 sm:p-8 border border-[#E9E4D9] shadow-2xl flex flex-col items-center text-center">
         {/* Yellow/Orange Squircle Icon */}
         <div className="w-16 h-16 rounded-2xl bg-[#FEF3C7] border border-[#FDE68A] flex items-center justify-center text-[#B45309] mb-4 shadow-2xs">
           <Save className="w-8 h-8 stroke-[2.2]" />

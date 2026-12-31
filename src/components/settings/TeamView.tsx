@@ -212,7 +212,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ onShowToast }) => {
       {/* Invitar Usuario Modal matching Image 8 */}
       {isInviteOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="w-[95vw] sm:w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
             {/* Dark Top Bar matching Image 8 */}
             <div className="bg-[#1E1C1A] text-white px-6 py-4 flex items-center justify-between shrink-0">
               <h3 className="text-base font-bold font-heading tracking-wide">

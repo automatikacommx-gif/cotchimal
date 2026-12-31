@@ -13,6 +13,7 @@ import {
   ShieldCheck, 
   Briefcase,
   LogOut,
+  Menu,
   Settings,
   X,
   FileText
@@ -21,6 +22,7 @@ import {
 interface HeaderProps {
   onOpenAuth: () => void;
   onOpenSettings?: () => void;
+  onOpenMobileMenu?: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   onQuickQuote: () => void;
@@ -33,6 +35,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   onOpenAuth,
   onOpenSettings,
+  onOpenMobileMenu,
   searchQuery,
   onSearchChange,
   pendingQuotes = [],
@@ -48,6 +51,7 @@ export const Header: React.FC<HeaderProps> = ({
   );
   const [menuOpen, setMenuOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const alertsRef = useRef<HTMLDivElement>(null);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -109,10 +113,32 @@ export const Header: React.FC<HeaderProps> = ({
   }, []);
 
   return (
-    <header className="fixed top-0 left-0 right-0 lg:left-72 h-16 bg-white/90 backdrop-blur-md border-b border-[#E4EAE5] z-40 px-4 sm:px-6 lg:px-8 flex items-center justify-between transition-all">
-      {/* Search Input */}
-      <div className="flex items-center gap-3 w-full max-w-xs sm:max-w-sm lg:max-w-md">
-        <div className="relative w-full">
+    <header className="fixed top-0 left-0 right-0 lg:left-72 h-16 bg-white/90 backdrop-blur-md border-b border-[#E4EAE5] z-40 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 transition-all">
+      {/* Left: Hamburger (< lg) + Search */}
+      <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-md">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Abrir menú"
+            className="lg:hidden p-2 rounded-xl text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
+
+        {/* Mobile search toggle (< sm) */}
+        <button
+          type="button"
+          onClick={() => setMobileSearchOpen((v) => !v)}
+          aria-label="Buscar"
+          className="sm:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+        >
+          {mobileSearchOpen ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
+        </button>
+
+        {/* Full search bar (sm+) */}
+        <div className="hidden sm:block relative w-full min-w-0">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -133,6 +159,32 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
       </div>
+
+      {/* Expandable Mobile Search Overlay (< sm) */}
+      {mobileSearchOpen && (
+        <div className="sm:hidden absolute left-0 right-0 top-16 bg-white border-b border-[#E4EAE5] px-3 py-2.5 shadow-md z-50">
+          <div className="relative w-full">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Buscar cotización, cliente o RFC..."
+              className="w-full pl-9 pr-9 py-2.5 bg-[#F8FAF8] border border-slate-200 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#D9531E] focus:bg-white"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Right Actions & Status */}
       <div className="flex items-center gap-2 sm:gap-4">

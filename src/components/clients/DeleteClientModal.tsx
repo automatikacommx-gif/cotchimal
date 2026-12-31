@@ -31,7 +31,7 @@ export const DeleteClientModal: React.FC<DeleteClientModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-      <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl p-6 border border-slate-100 flex flex-col gap-4">
+      <div className="bg-white w-[95vw] sm:w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl p-6 border border-slate-100 flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
             <AlertTriangle className="w-5 h-5" />

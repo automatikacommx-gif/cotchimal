@@ -41,6 +41,7 @@ export function AppContent() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Estados de datos
   const [clients, setClients] = useState<Client[]>([]);
@@ -188,22 +189,25 @@ export function AppContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAF8] text-[#0F172A] font-sans antialiased flex flex-col">
+    <div className="min-h-screen bg-[#F8FAF8] text-[#0F172A] font-sans antialiased flex flex-col overflow-x-hidden">
       {/* Toast Notifications */}
       <Toast toasts={toasts} onClose={removeToast} />
 
-      {/* Desktop Persistent Sidebar */}
+      {/* Desktop Persistent Sidebar & Mobile Drawer */}
       <Sidebar
         activeTab={activeTab}
         onTabChange={(tab) => {
           setActiveTab(tab);
         }}
         onQuickQuote={handleQuickQuote}
+        mobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
 
       {/* Top Main Navigation Header */}
       <Header
         onOpenAuth={() => setIsAuthModalOpen(true)}
+        onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         onOpenSettings={() => {
           setWizardInitialStep(1);
           setWizardStep3SubStep(1);
@@ -222,7 +226,7 @@ export function AppContent() {
       />
 
       {/* Main View Container */}
-      <main className="flex-1 pt-20 lg:pl-72 px-4 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto">
+      <main className="flex-1 pt-20 pb-24 lg:pb-8 lg:pl-72 px-3 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto min-w-0">
         <Suspense fallback={<TabLoadingFallback />}>
           {activeTab === 'resumen' && (
             <OverviewDashboard

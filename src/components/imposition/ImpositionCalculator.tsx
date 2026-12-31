@@ -747,7 +747,7 @@ Pliegos calculados para ${targetRunQuantity} piezas: ${calculation.sheetsNeededN
               <div className="w-full flex items-center justify-center">
                 <svg
                   viewBox={`0 0 ${calculation.sw} ${calculation.sh}`}
-                  className="w-full max-h-[360px] object-contain drop-shadow-md transition-all duration-300"
+                  className="w-full h-auto max-w-full max-h-[360px] object-contain drop-shadow-md transition-all duration-300"
                   style={{
                     maxHeight: '340px',
                     aspectRatio: `${calculation.sw} / ${calculation.sh}`

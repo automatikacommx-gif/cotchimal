@@ -69,7 +69,7 @@ export const QuoteDetailModal: React.FC<QuoteDetailModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-      <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-100 max-h-[90vh]">
+      <div className="bg-white w-[95vw] sm:w-full max-w-3xl rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-100 max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 bg-[#F8FAF8] border-b border-[#E4EAE5]">
           <div className="flex items-center gap-3">

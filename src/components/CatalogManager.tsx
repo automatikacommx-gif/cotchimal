@@ -597,7 +597,7 @@ export const CatalogManager: React.FC<CatalogManagerProps> = ({ onShowNotificati
       {/* Modal Edición / Creación */}
       {(editingProduct || isCreating) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 overflow-hidden max-h-[92vh] flex flex-col">
+          <div className="bg-white w-[95vw] sm:w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col">
             <div className="px-6 py-4 bg-[#F8FAF8] border-b border-[#E4EAE5] flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold text-[#0F5132] font-heading">

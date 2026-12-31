@@ -355,7 +355,7 @@ export const MachinesView: React.FC<MachinesViewProps> = ({ onShowToast }) => {
       {/* Modal Nueva / Editar Máquina */}
       {isModalOpen && editingMachine && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full border border-slate-200 shadow-2xl flex flex-col gap-5 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-lg w-[95vw] sm:w-full max-h-[90vh] overflow-y-auto border border-slate-200 shadow-2xl flex flex-col gap-5 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-black text-[#262422]">
