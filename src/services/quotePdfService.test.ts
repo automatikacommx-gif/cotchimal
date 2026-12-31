@@ -10,6 +10,7 @@ import {
   generateQuotePdfBytes,
   getCleanItemSubtitle,
   getCleanObservations,
+  getCleanProjectTitle,
   getQuoteItemDetailLine,
   sanitizePdfText,
 } from './quotePdfService';
@@ -95,6 +96,38 @@ test('2. getCleanObservations y getCleanItemSubtitle omiten texto técnico inter
   assert.equal(getCleanItemSubtitle('Tarifario v4 · Acabados: Laminado vinil'), 'Acabados: Laminado vinil');
   assert.equal(getCleanItemSubtitle('Precio NEGOCIADO · Acabados: Corte a registro'), 'Acabados: Corte a registro');
   assert.equal(getCleanItemSubtitle('Tarifario v4'), '');
+});
+
+test('2b. getCleanProjectTitle conserva título del vendedor y reemplaza Tarifario v4 con nombre comercial', () => {
+  assert.equal(
+    getCleanProjectTitle({
+      project_title: 'Lonas apertura sucursal',
+      items: [{ description: 'UV-001 · Lona UV', quantity: 1, unit: 'm2', unit_price: 120, subtotal: 120 }],
+    }),
+    'Lonas apertura sucursal'
+  );
+
+  // 1 partida con título interno legado -> usa solo el nombre sin código
+  assert.equal(
+    getCleanProjectTitle({
+      project_title: 'Cotización Tarifario v4 - 30/12/2026',
+      items: [{ description: 'UV-001 · Lona UV', quantity: 1, unit: 'm2', unit_price: 120, subtotal: 120 }],
+    }),
+    'Lona UV'
+  );
+
+  // Varias partidas con título vacío -> "Lona UV y 2 partidas más"
+  assert.equal(
+    getCleanProjectTitle({
+      project_title: '',
+      items: [
+        { description: 'UV-001 · Lona UV', quantity: 1, unit: 'm2', unit_price: 120, subtotal: 120 },
+        { description: 'ECO-003 · Vinil impreso alta res', quantity: 2, unit: 'm2', unit_price: 160, subtotal: 320 },
+        { description: 'OFF-014 · Volante 4x1 · 1/2 carta · Couché 150g', quantity: 1, unit: 'thousand', unit_price: 390, subtotal: 390 },
+      ],
+    }),
+    'Lona UV y 2 partidas más'
+  );
 });
 
 test('3. generateQuotePdfBytes genera PDF de 1 página sobre la papelería oficial (612×792)', async () => {

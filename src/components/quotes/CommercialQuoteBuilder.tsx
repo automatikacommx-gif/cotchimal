@@ -34,6 +34,7 @@ import {
   countProductsBySection,
   filterProductsBySectionAndSearch,
 } from '../../data/commercialSections';
+import { getCleanProjectTitle } from '../../services/quotePdfService';
 import { CommercialSectionBar } from '../CommercialSectionBar';
 import { catalogService } from '../../services/catalogService';
 import { quoteService } from '../../services/quoteService';
@@ -564,7 +565,16 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
 
     const titleToSave =
       projectTitle.trim() ||
-      `Cotización Tarifario v${priceList.version} - ${new Date().toLocaleDateString('es-MX')}`;
+      getCleanProjectTitle({
+        project_title: '',
+        items: calculation.lines.map((l) => ({
+          description: l.product_name,
+          quantity: l.quantity,
+          unit: l.billing_unit,
+          unit_price: l.unit_price,
+          subtotal: l.subtotal,
+        })),
+      });
 
     // Aplicar incremento comercial (markup) directamente en el precio final de venta
     // para que el PDF del cliente NUNCA exponga el porcentaje interno de margen.
@@ -735,7 +745,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
               type="text"
               value={projectTitle}
               onChange={(e) => setProjectTitle(e.target.value)}
-              placeholder="Ej. Señalización y viniles sucursal"
+              placeholder="Ej. Lonas promocionales, Volantes campaña..."
               className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#198754]"
             />
           </div>

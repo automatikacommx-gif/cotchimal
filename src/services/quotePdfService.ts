@@ -129,6 +129,54 @@ export function getCleanObservations(quote: Pick<Quote, 'observations' | 'techni
 }
 
 /**
+ * Limpia prefijos de códigos internos (ej. "UV-001 · Lona UV" -> "Lona UV").
+ */
+export function stripProductCodePrefix(raw?: string | null): string {
+  const cleaned = sanitizePdfText(raw);
+  if (!cleaned) return '';
+  return cleaned
+    .replace(/^[A-Z]{2,6}-\d{2,4}\s*[·\-—:|]\s*/i, '')
+    .split(/\s+\(/)[0]
+    .trim();
+}
+
+/**
+ * Devuelve un título comercial limpio para el campo PROYECTO del PDF y WhatsApp.
+ * Si el campo viene vacío o contiene texto técnico interno ("Tarifario v4"),
+ * genera un título automático a partir de las partidas sin códigos internos.
+ */
+export function getCleanProjectTitle(
+  quote: Pick<Quote, 'project_title' | 'items'>
+): string {
+  const rawTitle = sanitizePdfText(quote.project_title);
+  const isInternalDefault =
+    !rawTitle ||
+    /tarifario\s*v\d+/i.test(rawTitle) ||
+    /motor\s+comercial/i.test(rawTitle);
+
+  if (!isInternalDefault) {
+    return rawTitle;
+  }
+
+  const items = Array.isArray(quote.items) ? quote.items : [];
+  if (items.length === 0) {
+    return 'Cotización comercial';
+  }
+
+  const firstItemName =
+    stripProductCodePrefix(items[0]?.description) ||
+    sanitizePdfText(items[0]?.description) ||
+    'Cotización comercial';
+
+  if (items.length === 1) {
+    return firstItemName;
+  }
+
+  const extraCount = items.length - 1;
+  return `${firstItemName} y ${extraCount} partida${extraCount === 1 ? '' : 's'} más`;
+}
+
+/**
  * Remueve etiquetas internas (ej. "Tarifario v4", "Precio TARIFARIO") del subtítulo de cada partida.
  */
 export function getCleanItemSubtitle(raw?: string | null): string {
@@ -202,7 +250,7 @@ export function buildQuoteWhatsAppUrl(quote: Quote): string {
   const clientName = quote.client?.contact_name?.trim() || quote.client?.business_name?.trim() || '';
   const greeting = clientName ? `Hola ${clientName},` : 'Hola,';
   const folio = quote.quote_number || 'S/F';
-  const project = quote.project_title || 'Cotización de impresión';
+  const project = getCleanProjectTitle(quote);
   const currency = quote.currency || 'MXN';
   const validity = formatDateEsMx(quote.valid_until);
   const items = quote.items || [];
@@ -362,7 +410,7 @@ export async function generateQuotePdfBytes(
 
   pdfDoc.setTitle(sanitizePdfText(`Cotización ${quote.quote_number || ''} - Grupo Chimal Editores`));
   pdfDoc.setAuthor('Grupo Chimal Editores');
-  pdfDoc.setSubject(sanitizePdfText(quote.project_title || 'Cotización comercial'));
+  pdfDoc.setSubject(getCleanProjectTitle(quote));
   pdfDoc.setCreator('Grupo Chimal Editores - Cotizador');
 
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -528,7 +576,7 @@ export async function generateQuotePdfBytes(
   // ---------------------------------------------------------------------------
   // Título del Proyecto
   // ---------------------------------------------------------------------------
-  const projectTitle = sanitizePdfText(quote.project_title || 'Cotización comercial');
+  const projectTitle = getCleanProjectTitle(quote);
   const projectLines = wrapText(projectTitle, fontBold, 11, contentWidth);
   page.drawText('PROYECTO', {
     x: MARGIN_LEFT,
