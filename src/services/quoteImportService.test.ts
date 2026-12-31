@@ -4,6 +4,7 @@ import { CATALOG_V4_SEED } from '../data/catalogV4Seed';
 import {
   AI_OVERLOADED_USER_MESSAGE,
   buildCatalogSummary,
+  buildCleanImportedNotes,
   isAiOverloadedError,
   mapImportedItemsToPreloadedLines,
   resolveAiFunctionError,
@@ -129,4 +130,28 @@ test('3. resolveAiFunctionError detecta AI_OVERLOADED (HTTP 200) y oculta errore
 
   const genericOk = resolveAiFunctionError({ items: [] }, null);
   assert.equal(genericOk, null);
+});
+
+test('4. buildCleanImportedNotes evita duplicados y aclara sustitución de gramaje (130g -> Couché 150g)', () => {
+  const volante4x4 = CATALOG_V4_SEED.find((p) => p.code === 'OFF-019')!;
+  const note = buildCleanImportedNotes(
+    {
+      notes: 'Frente y vuelta a color (4x4) · Frente y vuelta a color (4x4)',
+      raw_description: 'Volante 4x4 130g · Corte recto',
+    },
+    volante4x4
+  );
+  assert.match(note, /Nota: Cotizado en estándar Couché 150g \(cliente solicitó 130g\)/);
+  assert.doesNotMatch(note, /Frente y vuelta a color \(4x4\).*Frente y vuelta/i);
+  assert.match(note, /Corte recto/);
+  assert.doesNotMatch(note, /Volante 4x4 130g/);
+
+  const exactMatch = buildCleanImportedNotes(
+    {
+      notes: 'Frente y vuelta a color (4x4)',
+      raw_description: 'Volante 4x4 · 1/2 carta · Couché 150g',
+    },
+    volante4x4
+  );
+  assert.equal(exactMatch, '');
 });

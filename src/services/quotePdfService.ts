@@ -220,10 +220,29 @@ export function getQuoteItemDetailLine(item: QuoteItem): string {
     parts.push(String(snap.promo_technique).trim());
   }
 
+  const normalizeForDedupe = (txt: string) =>
+    txt
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  const titleNorm = normalizeForDedupe(getCleanItemDescription(item.description));
+
   const cleanedSub = getCleanItemSubtitle(item.substrate_finishing);
   if (cleanedSub) {
     for (const seg of cleanedSub.split('·').map((s) => s.trim())) {
-      if (seg && !parts.some((existing) => existing.toLowerCase().includes(seg.toLowerCase()))) {
+      if (!seg) continue;
+      const segNorm = normalizeForDedupe(seg);
+      if (!segNorm) continue;
+      if (titleNorm && (titleNorm === segNorm || titleNorm.includes(segNorm))) continue;
+      if (
+        !parts.some((existing) => {
+          const exNorm = normalizeForDedupe(existing);
+          return exNorm === segNorm || exNorm.includes(segNorm);
+        })
+      ) {
         parts.push(seg);
       }
     }

@@ -938,11 +938,30 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                       </span>
                     )}
                   </div>
-                  {line.notes && (
-                    <p className="text-[11px] text-[#166534] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg px-2 py-1 mt-1.5 font-medium">
-                      {line.notes}
-                    </p>
-                  )}
+                  <div className="mt-2 flex items-start gap-1.5">
+                    <textarea
+                      rows={1}
+                      value={line.notes}
+                      onChange={(e) => updateLine(line.uid, { notes: e.target.value })}
+                      placeholder="Nota o especificación para el PDF (opcional)..."
+                      aria-label={`Nota de partida ${idx + 1}`}
+                      className={`w-full text-[11px] rounded-lg px-2.5 py-1.5 font-medium resize-y min-h-[28px] max-h-20 focus:outline-none transition-colors ${
+                        line.notes.trim()
+                          ? 'text-[#166534] bg-[#F0FDF4] border border-[#BBF7D0] focus:border-[#166534]'
+                          : 'text-slate-600 bg-slate-50 border border-slate-200 placeholder-slate-400 focus:bg-white focus:border-[#166534]'
+                      }`}
+                    />
+                    {line.notes && (
+                      <button
+                        type="button"
+                        onClick={() => updateLine(line.uid, { notes: '' })}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
+                        title="Limpiar nota"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">

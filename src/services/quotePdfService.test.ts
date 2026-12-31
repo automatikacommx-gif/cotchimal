@@ -247,3 +247,19 @@ test('6. getQuoteItemDetailLine y WhatsApp muestran tallas de playeras y modalid
   const decoded = decodeURIComponent(wa.split('?text=')[1]);
   assert.match(decoded, /Tallas: CH: 5, M: 10, G: 10, EG: 5, EEG: 2/);
 });
+
+test('7. getQuoteItemDetailLine omite segmentos ya incluidos en el título comercial del producto', () => {
+  const detailWithoutDup = getQuoteItemDetailLine({
+    description: 'OFF-019 · Volante 4x4 · 1/2 carta · Couché 150g',
+    quantity: 1,
+    unit: 'Millar',
+    unit_price: 780,
+    subtotal: 780,
+    substrate_finishing:
+      'Tarifario v4 · 1/2 carta · Couché 150g · Nota: Cotizado en estándar Couché 150g (cliente solicitó 130g)',
+  });
+  assert.equal(
+    detailWithoutDup,
+    'Nota: Cotizado en estándar Couché 150g (cliente solicitó 130g)'
+  );
+});

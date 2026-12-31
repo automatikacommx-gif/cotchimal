@@ -222,6 +222,133 @@ export async function parseQuoteRequest(params: {
   };
 }
 
+function normalizeComparable(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Construye una nota limpia y sin duplicados al importar una partida desde IA:
+ * - Elimina repeticiones entre `notes`, `raw_description` y el nombre del producto del catálogo.
+ * - Si el cliente pidió un gramaje distinto al estándar del producto (ej. 130g vs Couché 150g),
+ *   genera una nota explícita de sustitución en lugar de dejar el dato contradictorio.
+ */
+export function buildCleanImportedNotes(
+  item: Pick<ImportedQuoteItem, 'notes' | 'raw_description'>,
+  product: Pick<CatalogProduct, 'name' | 'metadata'>
+): string {
+  const productName = (product.name || '').trim();
+  const productNorm = normalizeComparable(productName);
+  const combinedSource = [item.notes || '', item.raw_description || ''].join(' ');
+
+  // Detectar sustitución de gramaje (ej. cliente pide 130 g y catálogo es Couché 150g)
+  const paperBase =
+    typeof product.metadata?.paper_base === 'string' && product.metadata.paper_base.trim()
+      ? product.metadata.paper_base.trim()
+      : '';
+  const catalogGramMatch = (paperBase || productName).match(/(\d{2,3})\s*g(?:r?s?)?\b/i);
+  const catalogGram = catalogGramMatch ? Number(catalogGramMatch[1]) : null;
+  const standardLabel = paperBase || (catalogGramMatch ? `${catalogGramMatch[1]}g` : '');
+
+  let substitutionNote = '';
+  let requestedGram: number | null = null;
+  if (catalogGram) {
+    const gramMatches = Array.from(combinedSource.matchAll(/(\d{2,3})\s*g(?:r?s?)?\b/gi));
+    for (const m of gramMatches) {
+      const g = Number(m[1]);
+      if (Number.isFinite(g) && g >= 60 && g <= 450 && g !== catalogGram) {
+        requestedGram = g;
+        substitutionNote = `Nota: Cotizado en estándar ${standardLabel} (cliente solicitó ${g}g)`;
+        break;
+      }
+    }
+  }
+
+  // Candidatos priorizando `notes` (especificaciones) y luego segmentos útiles de `raw_description`
+  const rawSegments = [
+    ...(item.notes || '').split(/[·|;]+/),
+    ...(item.raw_description || '').split(/[·|;]+/),
+  ]
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const kept: string[] = [];
+  const seenNorms = new Set<string>();
+
+  const isRedundantWithText = (segNorm: string, otherNorm: string): boolean => {
+    if (!segNorm || !otherNorm) return false;
+    if (segNorm === otherNorm) return true;
+    if (otherNorm.includes(segNorm)) return true;
+    // Equivalencia común: "frente y vuelta" / "4x4" cuando el producto ya es 4x4
+    if (
+      /frente y vuelta/.test(segNorm) &&
+      /(4x4|4 x 4)/.test(otherNorm) &&
+      segNorm.replace(/frente y vuelta|a color|4x4|4 x 4|impresion|doble cara/g, '').trim() === ''
+    ) {
+      return true;
+    }
+    if (
+      /^(4x4|4x1|4x0|frente)$/.test(segNorm) &&
+      otherNorm.includes(segNorm)
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  for (const seg of rawSegments) {
+    const segNorm = normalizeComparable(seg);
+    if (!segNorm) continue;
+
+    // Omitir si contradice el gramaje ya explicado en substitutionNote
+    if (requestedGram && new RegExp(`\\b${requestedGram}\\s*g(?:r?s?)?\\b`, 'i').test(seg)) {
+      const strippedGram = seg
+        .replace(new RegExp(`\\b${requestedGram}\\s*g(?:r?s?)?\\b`, 'gi'), '')
+        .replace(/\b(couch[eé]|bond|opalina|papel)\b/gi, '')
+        .replace(/[\s,()\-–—]+/g, ' ')
+        .trim();
+      const strippedNorm = normalizeComparable(strippedGram);
+      if (!strippedNorm || isRedundantWithText(strippedNorm, productNorm)) {
+        continue;
+      }
+      // Si tenía otro texto útil además del gramaje sustituido, conservar solo la parte no redundante
+      if (!seenNorms.has(strippedNorm) && !kept.some((k) => isRedundantWithText(strippedNorm, normalizeComparable(k)))) {
+        seenNorms.add(strippedNorm);
+        kept.push(strippedGram);
+      }
+      continue;
+    }
+
+    if (isRedundantWithText(segNorm, productNorm)) continue;
+    if (seenNorms.has(segNorm)) continue;
+    if (kept.some((k) => isRedundantWithText(segNorm, normalizeComparable(k)))) continue;
+
+    // Si este segmento contiene y amplía uno anterior más corto, reemplazarlo
+    const shorterIdx = kept.findIndex((k) => {
+      const kn = normalizeComparable(k);
+      return kn && segNorm.includes(kn);
+    });
+    if (shorterIdx !== -1) {
+      seenNorms.add(segNorm);
+      kept[shorterIdx] = seg;
+      continue;
+    }
+
+    seenNorms.add(segNorm);
+    kept.push(seg);
+  }
+
+  if (substitutionNote) {
+    kept.unshift(substitutionNote);
+  }
+
+  return kept.join(' · ').trim();
+}
+
 /**
  * Convierte las partidas aprobadas del modal de importación en `PreloadedQuoteLine[]`
  * listas para precargarse en `CommercialQuoteBuilder.tsx` (incluyendo modo acomodo).
@@ -242,10 +369,7 @@ export function mapImportedItemsToPreloadedLines(
     const qty = Number.isFinite(item.quantity) && item.quantity > 0 ? item.quantity : 1;
     const widthM = item.width_m && item.width_m > 0 ? item.width_m : null;
     const heightM = item.height_m && item.height_m > 0 ? item.height_m : null;
-    const notes = [item.notes?.trim() || '', item.raw_description?.trim() || '']
-      .filter(Boolean)
-      .slice(0, 2)
-      .join(' · ');
+    const notes = buildCleanImportedNotes(item, product);
 
     const canNest =
       product.billing_unit === 'm2' ||
