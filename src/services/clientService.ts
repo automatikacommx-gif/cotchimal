@@ -1,8 +1,14 @@
 import { supabase, isSupabaseConfigured, isTableMissingError, setSupabaseTablesStatus } from '../lib/supabase';
 import { Client, ClientCategory } from '../types';
+import {
+  COMMON_CLIENT_SEED,
+  ensureCommonClientAndSort,
+  sortClientsAZ,
+} from '../utils/clientUtils';
 
 // Datos semilla de respaldo para evaluación inicial si las credenciales aún no están vinculadas
 export const INITIAL_SEED_CLIENTS: Client[] = [
+  COMMON_CLIENT_SEED,
   {
     id: 'a1111111-1111-4111-a111-111111111111',
     user_id: '00000000-0000-0000-0000-000000000001',
@@ -148,7 +154,7 @@ const getFilteredLocalClients = (categoryFilter?: ClientCategory | 'TODOS', sear
         c.contact_name.toLowerCase().includes(q)
     );
   }
-  return filtered;
+  return sortClientsAZ(filtered);
 };
 
 export const clientService = {
@@ -246,17 +252,20 @@ export const clientService = {
               // Si falla quotes no bloquea la carga de clientes
             }
 
-            const clientsWithStats: Client[] = data.map((client: any) => ({
-              ...client,
-              total_billed: statsByClient[client.id]?.total_billed ?? client.total_billed ?? 0,
-              quotes_count: statsByClient[client.id]?.quotes_count ?? client.quotes_count ?? 0,
-            }));
+            const clientsWithStats: Client[] = sortClientsAZ(
+              data.map((client: any) => ({
+                ...client,
+                total_billed: statsByClient[client.id]?.total_billed ?? client.total_billed ?? 0,
+                quotes_count: statsByClient[client.id]?.quotes_count ?? client.quotes_count ?? 0,
+              }))
+            );
 
             // Actualizar tienda en memoria y almacenamiento persistente si fue consulta global
             if (!searchQuery && (!categoryFilter || categoryFilter === 'TODOS')) {
-              localClientsStore = clientsWithStats;
+              localClientsStore = ensureCommonClientAndSort(clientsWithStats);
               saveCachedClients(localClientsStore);
               lastClientsFetchTime = Date.now();
+              return { data: localClientsStore, error: null };
             }
 
             return { data: clientsWithStats, error: null };

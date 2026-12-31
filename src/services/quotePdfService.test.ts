@@ -263,3 +263,25 @@ test('7. getQuoteItemDetailLine omite segmentos ya incluidos en el título comer
     'Nota: Cotizado en estándar Couché 150g (cliente solicitó 130g)'
   );
 });
+
+test('8. generateQuotePdfBytes renderiza Cliente Común como Público en General sin RFC/contacto', async () => {
+  const quote = makeSampleQuote({
+    client: {
+      id: '00000000-0000-4000-8000-000000000099',
+      business_name: 'Cliente Común (Cotización Rápida)',
+      rfc: 'XAXX010101000',
+      contact_name: '',
+      contact_role: '',
+      email: '',
+      phone: '',
+      address: '',
+      category: 'Corporativo',
+      tags: [],
+      notes: '',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    },
+  });
+  const bytes = await generateQuotePdfBytes(quote, templateBytes);
+  assert.ok(bytes.byteLength > 20000);
+});

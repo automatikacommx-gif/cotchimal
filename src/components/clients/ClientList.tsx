@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Client } from '../../types';
 import { clientService } from '../../services/clientService';
+import { sortClientsAZ } from '../../utils/clientUtils';
 import { 
   Search, 
   Plus, 
@@ -51,7 +52,7 @@ export const ClientList: React.FC<ClientListProps> = ({
   // Sincronizar inmediatamente si App.tsx actualiza los clientes
   useEffect(() => {
     if (propClients && propClients.length > 0 && !activeSearch) {
-      setClients(propClients);
+      setClients(sortClientsAZ(propClients));
       setLoading(false);
     }
   }, [propClients, activeSearch]);
@@ -67,12 +68,12 @@ export const ClientList: React.FC<ClientListProps> = ({
         console.warn('Nota cargando clientes:', error);
       }
       if (data && data.length > 0) {
-        setClients(data);
+        setClients(sortClientsAZ(data));
       } else if (!activeSearch) {
         const cached = clientService.getCachedClients();
-        if (cached.length > 0) setClients(cached);
+        if (cached.length > 0) setClients(sortClientsAZ(cached));
       } else {
-        setClients(data || []);
+        setClients(sortClientsAZ(data || []));
       }
     } catch (err) {
       console.error('Error al actualizar clientes:', err);

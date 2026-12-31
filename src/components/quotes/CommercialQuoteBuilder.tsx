@@ -35,6 +35,7 @@ import {
   filterProductsBySectionAndSearch,
 } from '../../data/commercialSections';
 import { getCleanProjectTitle } from '../../services/quotePdfService';
+import { ensureCommonClientAndSort } from '../../utils/clientUtils';
 import { CommercialSectionBar } from '../CommercialSectionBar';
 import { catalogService } from '../../services/catalogService';
 import { quoteService } from '../../services/quoteService';
@@ -253,8 +254,13 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   const [products, setProducts] = useState<CatalogProduct[]>(CATALOG_V4_SEED);
   const [catalogSource, setCatalogSource] = useState<'supabase' | 'seed'>('seed');
 
+  const sortedClients = useMemo(
+    () => ensureCommonClientAndSort(clients),
+    [clients]
+  );
+
   const [selectedClientId, setSelectedClientId] = useState<string>(
-    initialClient?.id || clients[0]?.id || ''
+    () => initialClient?.id || ensureCommonClientAndSort(clients)[0]?.id || ''
   );
   const [projectTitle, setProjectTitle] = useState('');
   const [validUntil, setValidUntil] = useState(() => {
@@ -288,10 +294,10 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!selectedClientId && clients.length > 0) {
-      setSelectedClientId(initialClient?.id || clients[0].id);
+    if (!selectedClientId && sortedClients.length > 0) {
+      setSelectedClientId(initialClient?.id || sortedClients[0].id);
     }
-  }, [clients, initialClient, selectedClientId]);
+  }, [sortedClients, initialClient, selectedClientId]);
 
   const buildDraftLinesFromPreloaded = (items: PreloadedQuoteLine[]): DraftLine[] =>
     items.map((item) => {
@@ -716,13 +722,13 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
             <label className="text-[11px] font-bold text-slate-500 uppercase flex items-center gap-1">
               <Building2 className="w-3.5 h-3.5" /> Cliente
             </label>
-            {clients.length > 0 ? (
+            {sortedClients.length > 0 ? (
               <select
                 value={selectedClientId}
                 onChange={(e) => setSelectedClientId(e.target.value)}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#198754]"
               >
-                {clients.map((c) => (
+                {sortedClients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.business_name}
                   </option>

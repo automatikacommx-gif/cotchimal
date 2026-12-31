@@ -1,5 +1,6 @@
 import { PDFDocument, PDFFont, PDFPage, rgb, StandardFonts } from 'pdf-lib';
 import { Quote, QuoteItem } from '../types';
+import { COMMON_CLIENT_PDF_LABEL, isCommonClient } from '../utils/clientUtils';
 import {
   formatApparelBreakdownLabel,
   getStructureModeLabel,
@@ -520,13 +521,23 @@ export async function generateQuotePdfBytes(
   // ---------------------------------------------------------------------------
   // Bloque de Cliente
   // ---------------------------------------------------------------------------
-  const clientName = sanitizePdfText(quote.client?.business_name || 'Cliente no especificado');
+  const isPublicGeneral = isCommonClient(quote.client);
+  const clientName = isPublicGeneral
+    ? COMMON_CLIENT_PDF_LABEL
+    : sanitizePdfText(quote.client?.business_name || 'Cliente no especificado');
   const clientRfc = sanitizePdfText(quote.client?.rfc || 'N/A');
   const clientContact = sanitizePdfText(quote.client?.contact_name || '—');
   const clientPhone = sanitizePdfText(quote.client?.phone || '—');
 
-  const clientNameLines = wrapText(clientName, fontBold, 10.5, contentWidth - 190);
-  const clientBoxHeight = Math.max(58, 38 + clientNameLines.length * 13);
+  const clientNameLines = wrapText(
+    clientName,
+    fontBold,
+    10.5,
+    isPublicGeneral ? contentWidth - 24 : contentWidth - 190
+  );
+  const clientBoxHeight = isPublicGeneral
+    ? 44
+    : Math.max(58, 38 + clientNameLines.length * 13);
   const clientBoxY = cursorY - clientBoxHeight;
 
   page.drawRectangle({
@@ -554,46 +565,48 @@ export async function generateQuotePdfBytes(
     color: COLOR_GREEN,
   });
 
-  let clientNameY = cursorY - 26;
+  let clientNameY = cursorY - (isPublicGeneral ? 29 : 26);
   for (const line of clientNameLines) {
     page.drawText(line, { x: MARGIN_LEFT + 12, y: clientNameY, size: 10.5, font: fontBold, color: COLOR_DARK });
     clientNameY -= 13;
   }
 
-  // Detalles secundarios alineados en fila ordenada
-  const rfcY = clientBoxY + 11;
-  page.drawText(`RFC: ${clientRfc}`, {
-    x: MARGIN_LEFT + 12,
-    y: rfcY,
-    size: 8,
-    font: fontRegular,
-    color: COLOR_TEXT,
-  });
+  if (!isPublicGeneral) {
+    // Detalles secundarios alineados en fila ordenada
+    const rfcY = clientBoxY + 11;
+    page.drawText(`RFC: ${clientRfc}`, {
+      x: MARGIN_LEFT + 12,
+      y: rfcY,
+      size: 8,
+      font: fontRegular,
+      color: COLOR_TEXT,
+    });
 
-  // Contacto y teléfono en la columna derecha del bloque de cliente
-  const contactColX = MARGIN_LEFT + contentWidth - 170;
-  page.drawText('CONTACTO', {
-    x: contactColX,
-    y: cursorY - 13,
-    size: 7,
-    font: fontBold,
-    color: COLOR_GREEN,
-  });
-  const contactLine = wrapText(clientContact, fontBold, 8.5, 160)[0] || '—';
-  page.drawText(contactLine, {
-    x: contactColX,
-    y: cursorY - 26,
-    size: 8.5,
-    font: fontBold,
-    color: COLOR_DARK,
-  });
-  page.drawText(`Tel: ${clientPhone}`, {
-    x: contactColX,
-    y: rfcY,
-    size: 8,
-    font: fontRegular,
-    color: COLOR_TEXT,
-  });
+    // Contacto y teléfono en la columna derecha del bloque de cliente
+    const contactColX = MARGIN_LEFT + contentWidth - 170;
+    page.drawText('CONTACTO', {
+      x: contactColX,
+      y: cursorY - 13,
+      size: 7,
+      font: fontBold,
+      color: COLOR_GREEN,
+    });
+    const contactLine = wrapText(clientContact, fontBold, 8.5, 160)[0] || '—';
+    page.drawText(contactLine, {
+      x: contactColX,
+      y: cursorY - 26,
+      size: 8.5,
+      font: fontBold,
+      color: COLOR_DARK,
+    });
+    page.drawText(`Tel: ${clientPhone}`, {
+      x: contactColX,
+      y: rfcY,
+      size: 8,
+      font: fontRegular,
+      color: COLOR_TEXT,
+    });
+  }
 
   cursorY = clientBoxY - 16;
 
