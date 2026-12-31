@@ -61,39 +61,45 @@ export interface LozanoPaperUpdateInput {
   sheet_height_cm?: number;
 }
 
+export const LOZANO_LIST_LABEL = 'Lozano · Lista Nº 11 (Nov 2026)';
+
 const TABLE_NAME = 'paper_catalog_lozano';
-const CACHE_KEY = 'chimal_paper_catalog_lozano_v1';
+const CACHE_KEY = 'chimal_paper_catalog_lozano_v2_nov2026';
 const CACHE_TTL_MS = 60 * 1000;
 
+/**
+ * Catálogo base de Papelerías Lozano — Lista oficial Nº 11 (23 de noviembre de 2026).
+ * Precios de lista regulares por millar (MXN) antes de descuento + IVA (sin precios de oferta).
+ */
 export const PAPER_CATALOG_LOZANO_SEED: LozanoPaper[] = [
-  // Bond (4)
-  { code: 'LOZ-BOND-75-5787', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Bond', name: 'Bond Blanco 75 g', grammage: '75 g', sheet_width_cm: 57, sheet_height_cm: 87, price_per_millar: 1120, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-BOND-75-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Bond', name: 'Bond Blanco 75 g', grammage: '75 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 1480, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-BOND-90-5787', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Bond', name: 'Bond Blanco 90 g', grammage: '90 g', sheet_width_cm: 57, sheet_height_cm: 87, price_per_millar: 1340, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-BOND-90-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Bond', name: 'Bond Blanco 90 g', grammage: '90 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 1770, discount_pct: 0, includes_iva: false, is_active: true },
+  // Bond (4) — Pág. 1 del tarifario (BB36E, BB50E, BB44E, BB60E)
+  { code: 'LOZ-BOND-75-5787', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Bond', name: 'Bond Blanco 75 g (BB36E)', grammage: '75 g', sheet_width_cm: 57, sheet_height_cm: 87, price_per_millar: 1113, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-BOND-75-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Bond', name: 'Bond Blanco 75 g (BB50E)', grammage: '75 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 1499, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-BOND-90-5787', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Bond', name: 'Bond Blanco 90 g (BB44E)', grammage: '90 g', sheet_width_cm: 57, sheet_height_cm: 87, price_per_millar: 1350, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-BOND-90-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Bond', name: 'Bond Blanco 90 g (BB60E)', grammage: '90 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 1798, discount_pct: 0, includes_iva: false, is_active: true },
 
-  // Couché (6)
-  { code: 'LOZ-COU-135-6190', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante/Mate 135 g', grammage: '135 g', sheet_width_cm: 61, sheet_height_cm: 90, price_per_millar: 2150, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-COU-150-6190', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante/Mate 150 g', grammage: '150 g', sheet_width_cm: 61, sheet_height_cm: 90, price_per_millar: 2380, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-COU-150-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante/Mate 150 g', grammage: '150 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 2890, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-COU-200-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante/Mate 200 g', grammage: '200 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 3850, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-COU-250-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante/Mate 250 g', grammage: '250 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 4790, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-COU-300-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante/Mate 300 g', grammage: '300 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5750, discount_pct: 0, includes_iva: false, is_active: true },
+  // Couché Tentazione 2C Brillante (6) — Pág. 6 (Q2C7461, Q2C8261, Q2C10070, Q2C13970, Q2C16970, Q2C19970)
+  { code: 'LOZ-COU-135-6190', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante 130/135 g (Q2C7461)', grammage: '130 g', sheet_width_cm: 61, sheet_height_cm: 90, price_per_millar: 1903, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-COU-150-6190', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante 150 g (Q2C8261)', grammage: '150 g', sheet_width_cm: 61, sheet_height_cm: 90, price_per_millar: 2199, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-COU-150-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante 150 g (Q2C10070)', grammage: '150 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 2665, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-COU-200-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante 200 g (Q2C13970)', grammage: '200 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 3545, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-COU-250-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante 250 g (Q2C16970)', grammage: '250 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 4517, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-COU-300-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Couché', name: 'Couché Brillante 300 g (Q2C19970)', grammage: '300 g', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5317, discount_pct: 0, includes_iva: false, is_active: true },
 
-  // Sulfatada (3)
-  { code: 'LOZ-SUL-12P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 12 pts', grammage: '12 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 4450, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-SUL-14P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 14 pts', grammage: '14 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5150, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-SUL-16P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 16 pts', grammage: '16 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5950, discount_pct: 0, includes_iva: false, is_active: true },
+  // Sulfatada 1C Multicapa Zenith (3) — Pág. 8 (SBS1C 11.80, 13.70, 15.70 pts · con hojeado)
+  { code: 'LOZ-SUL-12P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 1C 12 pts (SBS1C)', grammage: '12 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5133, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-SUL-14P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 1C 14 pts (SBS1C)', grammage: '14 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 4946, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-SUL-16P-7095', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Sulfatada', name: 'Cartulina Sulfatada 1C 16 pts (SBS1C)', grammage: '16 pts', sheet_width_cm: 70, sheet_height_cm: 95, price_per_millar: 5297, discount_pct: 0, includes_iva: false, is_active: true },
 
-  // Opalina (2)
-  { code: 'LOZ-OPA-125-5787', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Opalina', name: 'Opalina Blanca 125 g', grammage: '125 g', sheet_width_cm: 57, sheet_height_cm: 87, price_per_millar: 2680, discount_pct: 0, includes_iva: false, is_active: true },
-  { code: 'LOZ-OPA-225-5787', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Opalina', name: 'Cartulina Opalina 225 g', grammage: '225 g', sheet_width_cm: 57, sheet_height_cm: 87, price_per_millar: 4490, discount_pct: 0, includes_iva: false, is_active: true },
+  // Opalina Ultra Blanca VanGogh (2) — Pág. 15 (POPA57, COPA56)
+  { code: 'LOZ-OPA-125-5787', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Opalina', name: 'Opalina Blanca 125 g (POPA57)', grammage: '125 g', sheet_width_cm: 57, sheet_height_cm: 87, price_per_millar: 3631, discount_pct: 0, includes_iva: false, is_active: true },
+  { code: 'LOZ-OPA-225-5787', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Opalina', name: 'Cartulina Opalina 225 g (COPA56)', grammage: '225 g', sheet_width_cm: 57, sheet_height_cm: 87, price_per_millar: 6582, discount_pct: 0, includes_iva: false, is_active: true },
 
-  // Adhesivo (1)
-  { code: 'LOZ-ADH-COU-5166', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Adhesivo', name: 'Papel Adhesivo Couché', grammage: '80 g', sheet_width_cm: 51, sheet_height_cm: 66, price_per_millar: 4900, discount_pct: 0, includes_iva: false, is_active: true },
+  // Adhesivo Fedrigoni sin suaje (1) — Pág. 7 (FADHFB)
+  { code: 'LOZ-ADH-COU-5166', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Adhesivo', name: 'Papel Adhesivo Couché 80 g (FADHFB)', grammage: '80 g', sheet_width_cm: 51, sheet_height_cm: 66, price_per_millar: 5037, discount_pct: 0, includes_iva: false, is_active: true },
 
-  // Cartón (1)
-  { code: 'LOZ-CAR-ESKA-70100', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Cartón', name: 'Cartón Eska Board / Encuadernación', grammage: '2 mm', sheet_width_cm: 70, sheet_height_cm: 100, price_per_millar: 22000, discount_pct: 0, includes_iva: false, is_active: true },
+  // Cartón Eska Board (1) — Pág. 10 (CGEB2 · formato oficial 93×130 cm)
+  { code: 'LOZ-CAR-ESKA-70100', provider: 'Papelera Lozano', source_url: 'https://lozano.com.mx/', category: 'Cartón', name: 'Cartón Eska Board 2 mm (CGEB2)', grammage: '2 mm', sheet_width_cm: 93, sheet_height_cm: 130, price_per_millar: 44801, discount_pct: 0, includes_iva: false, is_active: true },
 ];
 
 /** Costo neto por millar aplicando el descuento comercial. */

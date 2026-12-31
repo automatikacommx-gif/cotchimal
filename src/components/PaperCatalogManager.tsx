@@ -18,6 +18,7 @@ import { LozanoPdfUpdateModal } from './LozanoPdfUpdateModal';
 import {
   getNetPricePerMillar,
   getPricePerSheet,
+  LOZANO_LIST_LABEL,
   LOZANO_PAPER_CATEGORIES,
   LozanoPaper,
   LozanoPaperCategory,
@@ -220,6 +221,9 @@ export const PaperCatalogManager: React.FC<PaperCatalogManagerProps> = ({ onShow
                 <h1 className="text-xl sm:text-2xl font-bold text-[#0F5132] font-heading tracking-tight">
                   Papeles (Papelera Lozano)
                 </h1>
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border bg-blue-50 text-blue-800 border-blue-200">
+                  {LOZANO_LIST_LABEL}
+                </span>
                 <span
                   className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full border ${
                     source === 'supabase'
@@ -233,6 +237,9 @@ export const PaperCatalogManager: React.FC<PaperCatalogManagerProps> = ({ onShow
               </div>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                 Precios de referencia por millar de pliegos (MXN), descuento comercial y costo neto por pliego.
+              </p>
+              <p className="text-[11px] text-slate-400 mt-0.5 italic">
+                Precios base antes de descuento + IVA. Algunos sustratos pueden variar ligeramente en sucursal Toluca.
               </p>
             </div>
           </div>

@@ -52,34 +52,34 @@ INSERT INTO public.paper_catalog_lozano (
     is_active
 )
 VALUES
-    -- BOND (4)
-    ('LOZ-BOND-75-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 75 g',                      '75 g',   57, 87,  1120.00, 0, false, true),
-    ('LOZ-BOND-75-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 75 g',                      '75 g',   70, 95,  1480.00, 0, false, true),
-    ('LOZ-BOND-90-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 90 g',                      '90 g',   57, 87,  1340.00, 0, false, true),
-    ('LOZ-BOND-90-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 90 g',                      '90 g',   70, 95,  1770.00, 0, false, true),
+    -- BOND (4) — Lista Nº 11 (23 Nov 2026)
+    ('LOZ-BOND-75-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 75 g (BB36E)',              '75 g',   57,  87,  1113.00, 0, false, true),
+    ('LOZ-BOND-75-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 75 g (BB50E)',              '75 g',   70,  95,  1499.00, 0, false, true),
+    ('LOZ-BOND-90-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 90 g (BB44E)',              '90 g',   57,  87,  1350.00, 0, false, true),
+    ('LOZ-BOND-90-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Bond',      'Bond Blanco 90 g (BB60E)',              '90 g',   70,  95,  1798.00, 0, false, true),
 
-    -- COUCHÉ BRILLANTE / MATE (6)
-    ('LOZ-COU-135-6190',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante/Mate 135 g',           '135 g',  61, 90,  2150.00, 0, false, true),
-    ('LOZ-COU-150-6190',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante/Mate 150 g',           '150 g',  61, 90,  2380.00, 0, false, true),
-    ('LOZ-COU-150-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante/Mate 150 g',           '150 g',  70, 95,  2890.00, 0, false, true),
-    ('LOZ-COU-200-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante/Mate 200 g',           '200 g',  70, 95,  3850.00, 0, false, true),
-    ('LOZ-COU-250-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante/Mate 250 g',           '250 g',  70, 95,  4790.00, 0, false, true),
-    ('LOZ-COU-300-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante/Mate 300 g',           '300 g',  70, 95,  5750.00, 0, false, true),
+    -- COUCHÉ TENTAZIONE 2C BRILLANTE (6)
+    ('LOZ-COU-135-6190',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante 130/135 g (Q2C7461)',  '130 g',  61,  90,  1903.00, 0, false, true),
+    ('LOZ-COU-150-6190',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante 150 g (Q2C8261)',      '150 g',  61,  90,  2199.00, 0, false, true),
+    ('LOZ-COU-150-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante 150 g (Q2C10070)',     '150 g',  70,  95,  2665.00, 0, false, true),
+    ('LOZ-COU-200-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante 200 g (Q2C13970)',     '200 g',  70,  95,  3545.00, 0, false, true),
+    ('LOZ-COU-250-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante 250 g (Q2C16970)',     '250 g',  70,  95,  4517.00, 0, false, true),
+    ('LOZ-COU-300-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Couché',    'Couché Brillante 300 g (Q2C19970)',     '300 g',  70,  95,  5317.00, 0, false, true),
 
-    -- SULFATADA (3)
-    ('LOZ-SUL-12P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 12 pts',            '12 pts', 70, 95,  4450.00, 0, false, true),
-    ('LOZ-SUL-14P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 14 pts',            '14 pts', 70, 95,  5150.00, 0, false, true),
-    ('LOZ-SUL-16P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 16 pts',            '16 pts', 70, 95,  5950.00, 0, false, true),
+    -- SULFATADA 1C MULTICAPA ZENITH (3)
+    ('LOZ-SUL-12P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 1C 12 pts (SBS1C)', '12 pts', 70,  95,  5133.00, 0, false, true),
+    ('LOZ-SUL-14P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 1C 14 pts (SBS1C)', '14 pts', 70,  95,  4946.00, 0, false, true),
+    ('LOZ-SUL-16P-7095',   'Papelera Lozano', 'https://lozano.com.mx/', 'Sulfatada', 'Cartulina Sulfatada 1C 16 pts (SBS1C)', '16 pts', 70,  95,  5297.00, 0, false, true),
 
-    -- OPALINA (2)
-    ('LOZ-OPA-125-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Opalina',   'Opalina Blanca 125 g',                  '125 g',  57, 87,  2680.00, 0, false, true),
-    ('LOZ-OPA-225-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Opalina',   'Cartulina Opalina 225 g',               '225 g',  57, 87,  4490.00, 0, false, true),
+    -- OPALINA ULTRA BLANCA VANGOGH (2)
+    ('LOZ-OPA-125-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Opalina',   'Opalina Blanca 125 g (POPA57)',         '125 g',  57,  87,  3631.00, 0, false, true),
+    ('LOZ-OPA-225-5787',   'Papelera Lozano', 'https://lozano.com.mx/', 'Opalina',   'Cartulina Opalina 225 g (COPA56)',      '225 g',  57,  87,  6582.00, 0, false, true),
 
-    -- ADHESIVO (1)
-    ('LOZ-ADH-COU-5166',   'Papelera Lozano', 'https://lozano.com.mx/', 'Adhesivo',  'Papel Adhesivo Couché',                 '80 g',   51, 66,  4900.00, 0, false, true),
+    -- ADHESIVO FEDRIGONI SIN SUAJE (1)
+    ('LOZ-ADH-COU-5166',   'Papelera Lozano', 'https://lozano.com.mx/', 'Adhesivo',  'Papel Adhesivo Couché 80 g (FADHFB)',   '80 g',   51,  66,  5037.00, 0, false, true),
 
-    -- CARTÓN (1)
-    ('LOZ-CAR-ESKA-70100', 'Papelera Lozano', 'https://lozano.com.mx/', 'Cartón',    'Cartón Eska Board / Encuadernación',    '2 mm',   70, 100, 22000.00, 0, false, true)
+    -- CARTÓN ESKA BOARD (1)
+    ('LOZ-CAR-ESKA-70100', 'Papelera Lozano', 'https://lozano.com.mx/', 'Cartón',    'Cartón Eska Board 2 mm (CGEB2)',        '2 mm',   93, 130, 44801.00, 0, false, true)
 ON CONFLICT (code) DO UPDATE
 SET provider         = EXCLUDED.provider,
     source_url       = EXCLUDED.source_url,
