@@ -224,7 +224,7 @@ const computeLineNesting = (
 const MARKUP_PRESETS: Array<{ value: number; label: string }> = [
   { value: 0, label: '0%' },
   { value: 10, label: '+10%' },
-  { value: 30, label: '+30% (Offset/Señal.)' },
+  { value: 30, label: '+30% (Señal. / Especial)' },
   { value: 35, label: '+35% (Reflej.)' },
   { value: 50, label: '+50%' },
   { value: 100, label: '+100%' },
@@ -912,6 +912,14 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                     {prod.status !== 'TARIFARIO' && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                         {prod.status}
+                      </span>
+                    )}
+                    {prod.category === 'offset' && (
+                      <span
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200"
+                        title="El precio unitario de Offset ya incluye el 30% de margen comercial; evita aplicar otro incremento encima."
+                      >
+                        Margen incluido en tarifario
                       </span>
                     )}
                     {prod.metadata?.includes && prod.metadata.includes.length > 0 && (

@@ -20,11 +20,11 @@ test('1. buildCatalogSummary genera arreglo compacto con code, name, billing_uni
     category: 'ecosolvente',
   });
 
-  // Offset incluye format_label para que Gemini distinga tamaños (1/4 vs 1/2 carta vs Oficio)
+  // Offset incluye tamaño y papel base explícito (1/4 vs 1/2 carta vs Oficio)
   const volanteHalf = summary.find((s) => s.code === 'OFF-014');
   assert.deepEqual(volanteHalf, {
     code: 'OFF-014',
-    name: 'Volante 4x1 (1/2 carta)',
+    name: 'Volante 4x1 · 1/2 carta · Couché 150g',
     billing_unit: 'thousand',
     category: 'offset',
   });

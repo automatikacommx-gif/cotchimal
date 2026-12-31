@@ -13,7 +13,8 @@ const offsetItem = (
   code: string,
   name: string,
   baseCost: number,
-  formatLabel: string
+  formatLabel: string,
+  extraMeta?: Record<string, any>
 ): CatalogProduct => {
   const salePrice = round2(baseCost * 1.3);
   return {
@@ -28,6 +29,7 @@ const offsetItem = (
       markup_percent: 30,
       sale_price: salePrice,
       format_label: formatLabel,
+      ...extraMeta,
     },
   };
 };
@@ -245,15 +247,39 @@ export const CATALOG_V4_SEED: CatalogProduct[] = [
   offsetItem('OFF-010', 'Tarjeta 4x4 hot stamping', 950, 'Oro/tornasol'),
   offsetItem('OFF-011', 'Postal 4x4', 600, '5 x 18 cm'),
   offsetItem('OFF-012', 'Regla 4x4 laminada mate', 430, '17 x 5 cm'),
-  offsetItem('OFF-013', 'Volante 4x1', 200, '1/4 carta'),
-  offsetItem('OFF-014', 'Volante 4x1', 300, '1/2 carta'),
-  offsetItem('OFF-015', 'Volante 4x1', 600, 'Carta'),
-  offsetItem('OFF-016', 'Volante 4x1', 945, 'Oficio'),
-  offsetItem('OFF-017', 'Volante 4x1', 1200, 'Doble carta'),
-  offsetItem('OFF-018', 'Volante 4x4', 400, '1/4 carta'),
-  offsetItem('OFF-019', 'Volante 4x4', 600, '1/2 carta'),
+  offsetItem('OFF-013', 'Volante 4x1 · 1/4 de carta · Couché 150g', 200, '1/4 de carta', {
+    paper_base: 'Couché 150g',
+    description: 'Volante offset 4x1 tamaño 1/4 de carta impreso en Couché 150g (margen 30% incluido).',
+  }),
+  offsetItem('OFF-014', 'Volante 4x1 · 1/2 carta · Couché 150g', 300, '1/2 carta', {
+    paper_base: 'Couché 150g',
+    description: 'Volante offset 4x1 tamaño 1/2 carta impreso en Couché 150g (margen 30% incluido).',
+  }),
+  offsetItem('OFF-015', 'Volante 4x1 · Carta · Couché 150g', 600, 'Carta', {
+    paper_base: 'Couché 150g',
+    description: 'Volante offset 4x1 tamaño Carta impreso en Couché 150g (margen 30% incluido).',
+  }),
+  offsetItem('OFF-016', 'Volante 4x1 · Oficio · Couché 150g', 945, 'Oficio', {
+    paper_base: 'Couché 150g',
+    description: 'Volante offset 4x1 tamaño Oficio impreso en Couché 150g (margen 30% incluido).',
+  }),
+  offsetItem('OFF-017', 'Volante 4x1 · Doble carta · Couché 150g', 1200, 'Doble carta', {
+    paper_base: 'Couché 150g',
+    description: 'Volante offset 4x1 tamaño Doble carta impreso en Couché 150g (margen 30% incluido).',
+  }),
+  offsetItem('OFF-018', 'Volante 4x4 · 1/4 de carta · Couché 150g', 400, '1/4 de carta', {
+    paper_base: 'Couché 150g',
+    description: 'Volante offset 4x4 tamaño 1/4 de carta impreso en Couché 150g (margen 30% incluido).',
+  }),
+  offsetItem('OFF-019', 'Volante 4x4 · 1/2 carta · Couché 150g', 600, '1/2 carta', {
+    paper_base: 'Couché 150g',
+    description: 'Volante offset 4x4 tamaño 1/2 carta impreso en Couché 150g (margen 30% incluido).',
+  }),
   offsetItem('OFF-020', 'Tríptico 4x4', 900, 'Carta'),
-  offsetItem('OFF-021', 'Volante 4x4', 1800, 'Oficio'),
+  offsetItem('OFF-021', 'Volante 4x4 · Oficio · Couché 150g', 1800, 'Oficio', {
+    paper_base: 'Couché 150g',
+    description: 'Volante offset 4x4 tamaño Oficio impreso en Couché 150g (margen 30% incluido).',
+  }),
   offsetItem('OFF-022', 'Póster 4x0', 2600, '60 x 42 cm'),
   offsetItem('OFF-023', 'Póster 4x0', 4900, '60 x 90 cm'),
   offsetItem('OFF-024', 'Póster 4x0', 5850, '70 x 95 cm'),
