@@ -106,6 +106,10 @@ test('2. getCleanObservations y getCleanItemSubtitle omiten texto técnico inter
     getCleanItemDescription('OFF-013 · Volante 4x1 · 1/4 de carta · Couché 150g'),
     'Volante 4x1 · 1/4 de carta · Couché 150g'
   );
+  assert.equal(
+    getCleanItemDescription('ESP-000 · Trabajo Especial / A la medida'),
+    'Trabajo Especial / A la medida'
+  );
 });
 
 test('2b. getCleanProjectTitle conserva título del vendedor y reemplaza Tarifario v4 con nombre comercial', () => {

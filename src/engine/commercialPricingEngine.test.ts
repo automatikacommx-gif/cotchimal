@@ -9,6 +9,8 @@ import {
   normalizeToMeters,
   PricingValidationError,
   roundHalfUp,
+  SPECIAL_PRODUCT,
+  getSpecialUnitLabel,
 } from './commercialPricingEngine';
 import { CATALOG_V4_SEED } from '../data/catalogV4Seed';
 import { CatalogProduct } from '../types/catalog';
@@ -552,4 +554,38 @@ test('Descuento comercial en monto fijo ($ MXN) y validación contra subtotal', 
       }),
     /Descuento fijo inválido/i
   );
+});
+
+test('Trabajo Especial (ESP-000) con precio manual, unidades y prevención de acabados', () => {
+  const res = calculateCommercialQuote({
+    tax_mode: 'IVA_AGREGADO',
+    tax_rate: 0.16,
+    lines: [
+      {
+        product: SPECIAL_PRODUCT,
+        quantity: 500,
+        override_unit_price: 45,
+        price_source: 'MANUAL',
+      },
+      {
+        product: { ...SPECIAL_PRODUCT, billing_unit: 'lot' },
+        quantity: 2,
+        override_unit_price: 1200,
+        price_source: 'MANUAL',
+      },
+    ],
+  });
+
+  // 500 * 45 = 22,500 + 2 * 1,200 = 2,400 => 24,900 | IVA 16% = 3,984 | Total = 28,884
+  assert.equal(res.lines[0].price_source, 'MANUAL');
+  assert.equal(res.lines[0].subtotal, 22500);
+  assert.equal(res.lines[1].subtotal, 2400);
+  assert.equal(getSpecialUnitLabel('lot'), 'juego');
+  assert.equal(getSpecialUnitLabel('piece'), 'pza');
+  assert.equal(getSpecialUnitLabel('thousand'), 'millar');
+  assert.equal(getSpecialUnitLabel('m2'), 'm²');
+  assert.equal(res.subtotal, 24900);
+  assert.equal(res.tax_amount, 3984);
+  assert.equal(res.total, 28884);
+  assert.equal(getCompatibleFinishes(SPECIAL_PRODUCT, CATALOG_V4_SEED).length, 0);
 });

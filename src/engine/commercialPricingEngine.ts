@@ -58,6 +58,41 @@ export function normalizeToMeters(value: number, unit: LengthUnit = 'm'): number
   }
 }
 
+export const SPECIAL_PRODUCT_CODE = 'ESP-000';
+
+export const SPECIAL_UNIT_OPTIONS: Array<{ value: BillingUnit; label: string }> = [
+  { value: 'piece', label: 'pza' },
+  { value: 'thousand', label: 'millar' },
+  { value: 'm2', label: 'm²' },
+  { value: 'lot', label: 'juego' },
+];
+
+export const SPECIAL_PRODUCT: CatalogProduct = {
+  code: SPECIAL_PRODUCT_CODE,
+  category: 'acabados',
+  name: 'Trabajo Especial / A la medida',
+  billing_unit: 'piece',
+  base_price: 0,
+  status: 'TARIFARIO',
+  metadata: {
+    is_special: true,
+  },
+};
+
+export function isSpecialProduct(
+  product?: Pick<CatalogProduct, 'code' | 'metadata'> | null
+): boolean {
+  if (!product) return false;
+  return (
+    (product.code || '').trim().toUpperCase() === SPECIAL_PRODUCT_CODE ||
+    Boolean(product.metadata?.is_special)
+  );
+}
+
+export function getSpecialUnitLabel(unit: BillingUnit): string {
+  return SPECIAL_UNIT_OPTIONS.find((opt) => opt.value === unit)?.label || getBillingUnitLabel(unit);
+}
+
 export function getBillingUnitLabel(unit: BillingUnit): string {
   switch (unit) {
     case 'm2':

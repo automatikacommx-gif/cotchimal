@@ -1,6 +1,13 @@
-import { roundHalfUp } from '../engine/commercialPricingEngine';
-import { CatalogProduct } from '../types/catalog';
+import {
+  roundHalfUp,
+  SPECIAL_PRODUCT,
+  SPECIAL_PRODUCT_CODE,
+} from '../engine/commercialPricingEngine';
+import { BillingUnit, CatalogProduct } from '../types/catalog';
 import type { PreloadedQuoteLine } from '../components/SignageVinylCalculator';
+
+export const SPECIAL_FALLBACK_WARNING =
+  'Sin SKU en tarifario: se cargará como Trabajo Especial para ingresar precio manual';
 
 export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -349,15 +356,80 @@ export function buildCleanImportedNotes(
   return kept.join(' · ').trim();
 }
 
+export function buildSpecialImportedNotes(
+  item: Pick<ImportedQuoteItem, 'notes' | 'raw_description'>
+): string {
+  const raw = (item.raw_description || '').trim();
+  const extra = (item.notes || '').trim();
+  if (!raw) return extra;
+  if (!extra) return raw;
+  const rawNorm = normalizeComparable(raw);
+  const extraNorm = normalizeComparable(extra);
+  if (!extraNorm || rawNorm.includes(extraNorm)) return raw;
+  if (extraNorm.includes(rawNorm)) return extra;
+  return `${raw} · ${extra}`;
+}
+
+export function inferSpecialBillingUnit(
+  item: Pick<ImportedQuoteItem, 'raw_description' | 'notes'>
+): BillingUnit {
+  const combined = `${item.raw_description || ''} ${item.notes || ''}`.toLowerCase();
+  if (/\bmillar(es)?\b/.test(combined)) return 'thousand';
+  if (/\b(m2|m²|metro(s)?\s+cuadrado(s)?)\b/.test(combined)) return 'm2';
+  if (/\b(juego(s)?|kit(s)?|set(s)?|paquete(s)?)\b/.test(combined)) return 'lot';
+  return 'piece';
+}
+
+/**
+ * Normaliza los resultados de IA para la tabla de vista previa:
+ * cualquier partida sin SKU válido en el Tarifario v4 se asigna automáticamente
+ * a `ESP-000` (Trabajo Especial) y queda marcada (`selected: true`) con aviso ámbar.
+ */
+export function normalizeImportedItemsForPreview(
+  items: ImportedQuoteItem[],
+  catalog: CatalogProduct[]
+): Array<ImportedQuoteItem & { selected: boolean }> {
+  const validCodes = new Set(catalog.map((p) => p.code.trim().toUpperCase()));
+  validCodes.add(SPECIAL_PRODUCT_CODE);
+
+  return items.map((item) => {
+    const rawCode = item.matched_code?.trim().toUpperCase() || '';
+    const isMatched = Boolean(rawCode) && validCodes.has(rawCode);
+
+    if (!isMatched || rawCode === SPECIAL_PRODUCT_CODE) {
+      const existingWarn = item.warning?.trim() || '';
+      const warning = existingWarn
+        ? existingWarn.includes(SPECIAL_FALLBACK_WARNING)
+          ? existingWarn
+          : `${existingWarn} · ${SPECIAL_FALLBACK_WARNING}`
+        : SPECIAL_FALLBACK_WARNING;
+      return {
+        ...item,
+        matched_code: SPECIAL_PRODUCT_CODE,
+        confidence: item.confidence || 'LOW',
+        warning,
+        selected: true,
+      };
+    }
+
+    return {
+      ...item,
+      matched_code: rawCode,
+      selected: true,
+    };
+  });
+}
+
 /**
  * Convierte las partidas aprobadas del modal de importación en `PreloadedQuoteLine[]`
- * listas para precargarse en `CommercialQuoteBuilder.tsx` (incluyendo modo acomodo).
+ * listas para precargarse en `CommercialQuoteBuilder.tsx` (incluyendo modo acomodo y ESP-000).
  */
 export function mapImportedItemsToPreloadedLines(
   items: ImportedQuoteItem[],
   catalog: CatalogProduct[]
 ): PreloadedQuoteLine[] {
   const catalogMap = new Map(catalog.map((p) => [p.code.toUpperCase(), p]));
+  catalogMap.set(SPECIAL_PRODUCT_CODE, SPECIAL_PRODUCT);
   const result: PreloadedQuoteLine[] = [];
 
   for (const item of items) {
@@ -367,6 +439,27 @@ export function mapImportedItemsToPreloadedLines(
     if (!product) continue;
 
     const qty = Number.isFinite(item.quantity) && item.quantity > 0 ? item.quantity : 1;
+
+    if (code === SPECIAL_PRODUCT_CODE) {
+      const inferredUnit = inferSpecialBillingUnit(item);
+      const widthM = item.width_m && item.width_m > 0 ? item.width_m : null;
+      const heightM = item.height_m && item.height_m > 0 ? item.height_m : null;
+      result.push({
+        productCode: SPECIAL_PRODUCT_CODE,
+        quantity: qty,
+        width: inferredUnit === 'm2' && widthM ? widthM : undefined,
+        height: inferredUnit === 'm2' && heightM ? heightM : undefined,
+        dimensionUnit: inferredUnit === 'm2' ? 'm' : undefined,
+        specialBillingUnit: inferredUnit,
+        useOverridePrice: true,
+        overrideUnitPrice: 0,
+        priceSource: 'MANUAL',
+        useNesting: false,
+        notes: buildSpecialImportedNotes(item),
+      });
+      continue;
+    }
+
     const widthM = item.width_m && item.width_m > 0 ? item.width_m : null;
     const heightM = item.height_m && item.height_m > 0 ? item.height_m : null;
     const notes = buildCleanImportedNotes(item, product);

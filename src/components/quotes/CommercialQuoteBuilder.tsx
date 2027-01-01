@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   ClipboardList,
+  Copy,
   Grid2x2,
   Plus,
   Save,
@@ -18,6 +19,7 @@ import {
 import { Client, Quote, QuoteItem } from '../../types';
 import {
   ApparelSizeBreakdown,
+  BillingUnit,
   CatalogProduct,
   CommercialLineInput,
   DiscountMode,
@@ -48,13 +50,18 @@ import {
   getBillingUnitLabel,
   getCompatibleFinishes,
   getIncludedFinishesNote,
+  getSpecialUnitLabel,
   getStructureModeLabel,
   isApparelProduct,
   isPromoProduct,
+  isSpecialProduct,
   isStructureProduct,
   normalizeToMeters,
   PricingValidationError,
   roundHalfUp,
+  SPECIAL_PRODUCT,
+  SPECIAL_PRODUCT_CODE,
+  SPECIAL_UNIT_OPTIONS,
 } from '../../engine/commercialPricingEngine';
 import {
   calculateRollNesting,
@@ -105,6 +112,7 @@ interface DraftLine {
   apparelPersonalizationLabel: string;
   apparelPersonalizationPrice: number;
   promoTechnique: string;
+  specialBillingUnit?: BillingUnit;
 }
 
 const APPAREL_PERSONALIZATION_PRESETS: Array<{ label: string; price: number }> = [
@@ -126,44 +134,48 @@ interface CommercialQuoteBuilderProps {
   onConfigureClients?: () => void;
 }
 
-const makeDefaultLine = (product: CatalogProduct): DraftLine => ({
-  uid: `line-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-  productCode: product.code,
-  quantity: 1,
-  useDirectArea: false,
-  directAreaM2: 1,
-  width: 1,
-  height: 1,
-  dimensionUnit: 'm',
-  pricingMethod: 'NET_AREA',
-  rollWidthM: product.nominal_width_m || product.metadata?.roll_width_m || 1.1,
-  linearLength: 1,
-  linearMode: 'FRACTIONAL',
-  selectedFinishCodes: [],
-  useOverridePrice: false,
-  overrideUnitPrice: product.base_price,
-  priceSource: 'NEGOCIADO',
-  discountPercent: 0,
-  notes: '',
-  useNesting: false,
-  nestingShape: 'RECTANGULAR',
-  nestingPieceWidth: product.billing_unit === 'sheet' ? 30 : 5,
-  nestingPieceHeight: product.billing_unit === 'sheet' ? 40 : 10,
-  nestingDiameter: 5,
-  nestingUnit: 'cm',
-  nestingQuantity: product.billing_unit === 'sheet' ? 12 : 1000,
-  nestingGapMm: 5,
-  nestingRollWidthM: product.nominal_width_m || product.metadata?.roll_width_m || 1.5,
-  nestingSheetWidthM: product.nominal_width_m || 1.22,
-  nestingSheetHeightM: product.nominal_height_m || 2.44,
-  nestingAllowRotation: true,
-  nestingWastePct: 0,
-  structureMode: product.metadata?.package_type || 'COMPLETE',
-  apparelSizes: { CH: 0, M: 10, G: 0, EG: 0, EEG: 0 },
-  apparelPersonalizationLabel: 'Sin impresión',
-  apparelPersonalizationPrice: 0,
-  promoTechnique: '',
-});
+const makeDefaultLine = (product: CatalogProduct): DraftLine => {
+  const special = isSpecialProduct(product);
+  return {
+    uid: `line-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    productCode: product.code,
+    quantity: 1,
+    useDirectArea: false,
+    directAreaM2: 1,
+    width: 1,
+    height: 1,
+    dimensionUnit: 'm',
+    pricingMethod: 'NET_AREA',
+    rollWidthM: product.nominal_width_m || product.metadata?.roll_width_m || 1.1,
+    linearLength: 1,
+    linearMode: 'FRACTIONAL',
+    selectedFinishCodes: [],
+    useOverridePrice: special,
+    overrideUnitPrice: special ? 0 : product.base_price,
+    priceSource: special ? 'MANUAL' : 'NEGOCIADO',
+    discountPercent: 0,
+    notes: '',
+    useNesting: false,
+    nestingShape: 'RECTANGULAR',
+    nestingPieceWidth: product.billing_unit === 'sheet' ? 30 : 5,
+    nestingPieceHeight: product.billing_unit === 'sheet' ? 40 : 10,
+    nestingDiameter: 5,
+    nestingUnit: 'cm',
+    nestingQuantity: product.billing_unit === 'sheet' ? 12 : 1000,
+    nestingGapMm: 5,
+    nestingRollWidthM: product.nominal_width_m || product.metadata?.roll_width_m || 1.5,
+    nestingSheetWidthM: product.nominal_width_m || 1.22,
+    nestingSheetHeightM: product.nominal_height_m || 2.44,
+    nestingAllowRotation: true,
+    nestingWastePct: 0,
+    structureMode: product.metadata?.package_type || 'COMPLETE',
+    apparelSizes: { CH: 0, M: 10, G: 0, EG: 0, EEG: 0 },
+    apparelPersonalizationLabel: 'Sin impresión',
+    apparelPersonalizationPrice: 0,
+    promoTechnique: '',
+    specialBillingUnit: special ? 'piece' : undefined,
+  };
+};
 
 const supportsNesting = (product: CatalogProduct): boolean =>
   product.billing_unit === 'm2' ||
@@ -302,13 +314,19 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     }
   }, [sortedClients, initialClient, selectedClientId]);
 
+  const allProducts = useMemo(() => {
+    const hasSpecial = products.some((p) => p.code.toUpperCase() === SPECIAL_PRODUCT_CODE);
+    return hasSpecial ? products : [...products, SPECIAL_PRODUCT];
+  }, [products]);
+
   const buildDraftLinesFromPreloaded = (items: PreloadedQuoteLine[]): DraftLine[] =>
     items.map((item) => {
       const prod =
-        products.find((p) => p.code === item.productCode) ||
+        allProducts.find((p) => p.code === item.productCode) ||
         CATALOG_V4_SEED.find((p) => p.code === item.productCode) ||
-        products[0];
+        allProducts[0];
       const base = makeDefaultLine(prod);
+      const special = isSpecialProduct(prod);
       return {
         ...base,
         quantity: item.quantity !== undefined ? item.quantity : base.quantity,
@@ -318,7 +336,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
         linearLength: item.linearLength !== undefined ? item.linearLength : base.linearLength,
         linearMode: item.linearMode || base.linearMode,
         rollWidthM: item.rollWidthM !== undefined ? item.rollWidthM : base.rollWidthM,
-        useNesting: item.useNesting !== undefined ? item.useNesting : base.useNesting,
+        useNesting: special ? false : item.useNesting !== undefined ? item.useNesting : base.useNesting,
         nestingPieceWidth:
           item.nestingPieceWidth !== undefined ? item.nestingPieceWidth : base.nestingPieceWidth,
         nestingPieceHeight:
@@ -326,11 +344,15 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
         nestingUnit: item.nestingUnit || base.nestingUnit,
         nestingQuantity:
           item.nestingQuantity !== undefined ? item.nestingQuantity : base.nestingQuantity,
-        useOverridePrice:
-          item.useOverridePrice !== undefined ? item.useOverridePrice : base.useOverridePrice,
+        useOverridePrice: special
+          ? true
+          : item.useOverridePrice !== undefined
+          ? item.useOverridePrice
+          : base.useOverridePrice,
         overrideUnitPrice:
           item.overrideUnitPrice !== undefined ? item.overrideUnitPrice : base.overrideUnitPrice,
-        priceSource: item.priceSource || base.priceSource,
+        priceSource: special ? 'MANUAL' : item.priceSource || base.priceSource,
+        specialBillingUnit: special ? item.specialBillingUnit || 'piece' : undefined,
         notes: item.notes || '',
       };
     });
@@ -368,15 +390,15 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
 
   const productMap = useMemo(() => {
     const map = new Map<string, CatalogProduct>();
-    for (const p of products) map.set(p.code, p);
+    for (const p of allProducts) map.set(p.code, p);
     return map;
-  }, [products]);
+  }, [allProducts]);
 
-  const sectionCounts = useMemo(() => countProductsBySection(products), [products]);
+  const sectionCounts = useMemo(() => countProductsBySection(allProducts), [allProducts]);
 
   const filteredCatalog = useMemo(
-    () => filterProductsBySectionAndSearch(products, activeSection, productSearch),
-    [products, activeSection, productSearch]
+    () => filterProductsBySectionAndSearch(allProducts, activeSection, productSearch),
+    [allProducts, activeSection, productSearch]
   );
 
   useEffect(() => {
@@ -413,6 +435,24 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     setLines((prev) => [...prev, makeDefaultLine(prod)]);
   };
 
+  const handleDuplicateLine = (uid: string) => {
+    setLines((prev) => {
+      const idx = prev.findIndex((l) => l.uid === uid);
+      if (idx === -1) return prev;
+      const source = prev[idx];
+      const clone: DraftLine = {
+        ...source,
+        uid: `line-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        selectedFinishCodes: [...source.selectedFinishCodes],
+        apparelSizes: { ...source.apparelSizes },
+      };
+      const next = [...prev];
+      next.splice(idx + 1, 0, clone);
+      return next;
+    });
+    onShowNotification('Partida duplicada. Ajusta cantidad y precio según requieras.', 'info');
+  };
+
   const handleRemoveLine = (uid: string) => {
     setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.uid !== uid) : prev));
   };
@@ -432,7 +472,11 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     }
     try {
       const engineLines: CommercialLineInput[] = lines.map((line) => {
-        const product = productMap.get(line.productCode) || products[0];
+        const baseProduct = productMap.get(line.productCode) || allProducts[0];
+        const special = isSpecialProduct(baseProduct);
+        const product: CatalogProduct = special
+          ? { ...baseProduct, billing_unit: line.specialBillingUnit || 'piece' }
+          : baseProduct;
         const compatibleCodes = new Set(
           getCompatibleFinishes(product, products).map((f) => f.code)
         );
@@ -522,8 +566,16 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           linear_length: product.billing_unit === 'ml' ? line.linearLength : undefined,
           linear_mode: line.linearMode,
           finishes,
-          override_unit_price: line.useOverridePrice ? line.overrideUnitPrice : undefined,
-          price_source: line.useOverridePrice ? line.priceSource : 'TARIFARIO',
+          override_unit_price: special
+            ? line.overrideUnitPrice
+            : line.useOverridePrice
+            ? line.overrideUnitPrice
+            : undefined,
+          price_source: special
+            ? 'MANUAL'
+            : line.useOverridePrice
+            ? line.priceSource
+            : 'TARIFARIO',
           discount_percent: line.discountPercent,
           notes: line.notes,
           structure_mode: structureMode,
@@ -562,6 +614,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     lines,
     productMap,
     products,
+    allProducts,
     nestingByLine,
     globalMarkupPercent,
     globalDiscountMode,
@@ -570,6 +623,21 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     taxMode,
     priceList.version,
   ]);
+
+  const hasZeroPriceLine = useMemo(() => {
+    if (lines.length === 0) return false;
+    const hasSpecialZero = lines.some((l) => {
+      const prod = productMap.get(l.productCode);
+      return (
+        prod &&
+        isSpecialProduct(prod) &&
+        (!Number.isFinite(l.overrideUnitPrice) || l.overrideUnitPrice <= 0)
+      );
+    });
+    if (hasSpecialZero) return true;
+    if (!calculation) return false;
+    return calculation.lines.some((l) => !Number.isFinite(l.unit_price) || l.unit_price <= 0);
+  }, [lines, productMap, calculation]);
 
   const handleSave = async (isDraft: boolean) => {
     if (!selectedClientId) {
@@ -582,6 +650,13 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
     }
     if (!calculation) {
       onShowNotification(calcError || 'Corrige los errores de validación antes de guardar.', 'error');
+      return;
+    }
+    if (!isDraft && hasZeroPriceLine) {
+      onShowNotification(
+        'Hay partida(s) con precio $0.00. Asigna el precio unitario manual antes de generar la cotización o el PDF.',
+        'error'
+      );
       return;
     }
 
@@ -621,7 +696,10 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
       return {
         description: l.description,
         quantity: l.quantity,
-        unit: l.unit,
+        unit:
+          l.product_code === SPECIAL_PRODUCT_CODE
+            ? getSpecialUnitLabel(l.billing_unit)
+            : l.unit,
         unit_price: saleUnitPrice,
         subtotal: saleSubtotal,
         substrate_finishing: [
@@ -809,7 +887,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           counts={sectionCounts}
           onSelect={(sec) => {
             setActiveSection(sec);
-            const next = filterProductsBySectionAndSearch(products, sec, productSearch);
+            const next = filterProductsBySectionAndSearch(allProducts, sec, productSearch);
             if (next.length > 0 && !next.some((p) => p.code === newProductCode)) {
               setNewProductCode(next[0].code);
             }
@@ -856,10 +934,9 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
               ) : (
                 filteredCatalog.map((p) => (
                   <option key={p.code} value={p.code}>
-                    {p.code} · {p.name}
-                    {p.metadata?.format_label ? ` (${p.metadata.format_label})` : ''} — $
-                    {p.base_price.toFixed(2)}/{getBillingUnitLabel(p.billing_unit)}
-                    {p.status !== 'TARIFARIO' ? ` [${p.status}]` : ''}
+                    {isSpecialProduct(p)
+                      ? `${p.code} · ${p.name} (Precio manual)`
+                      : `${p.code} · ${p.name}${p.metadata?.format_label ? ` (${p.metadata.format_label})` : ''} — $${p.base_price.toFixed(2)}/${getBillingUnitLabel(p.billing_unit)}${p.status !== 'TARIFARIO' ? ` [${p.status}]` : ''}`}
                   </option>
                 ))
               )}
@@ -890,11 +967,15 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           </div>
         )}
         {lines.map((line, idx) => {
-          const prod = productMap.get(line.productCode) || products[0];
+          const baseProd = productMap.get(line.productCode) || allProducts[0];
+          const isSpecial = isSpecialProduct(baseProd);
+          const prod: CatalogProduct = isSpecial
+            ? { ...baseProd, billing_unit: line.specialBillingUnit || 'piece' }
+            : baseProd;
           const computed = calculation?.lines[idx];
           const applicableFinishes = getCompatibleFinishes(prod, products);
           const includedFinishesNote = getIncludedFinishesNote(prod);
-          const canNest = supportsNesting(prod);
+          const canNest = !isSpecial && supportsNesting(prod);
           const nestingResult = nestingByLine.get(line.uid) || null;
           const isStructure = isStructureProduct(prod);
           const isApparel = isApparelProduct(prod);
@@ -922,11 +1003,15 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                       onChange={(e) => {
                         const next = productMap.get(e.target.value);
                         if (next) {
+                          const nextIsSpecial = isSpecialProduct(next);
                           updateLine(line.uid, {
                             productCode: next.code,
                             rollWidthM: next.nominal_width_m || next.metadata?.roll_width_m || 1.1,
-                            overrideUnitPrice: next.base_price,
-                            useNesting: supportsNesting(next) ? line.useNesting : false,
+                            useOverridePrice: nextIsSpecial ? true : false,
+                            overrideUnitPrice: nextIsSpecial ? 0 : next.base_price,
+                            priceSource: nextIsSpecial ? 'MANUAL' : 'NEGOCIADO',
+                            specialBillingUnit: nextIsSpecial ? 'piece' : undefined,
+                            useNesting: !nextIsSpecial && supportsNesting(next) ? line.useNesting : false,
                             nestingRollWidthM:
                               next.nominal_width_m || next.metadata?.roll_width_m || 1.5,
                             nestingSheetWidthM: next.nominal_width_m || 1.22,
@@ -942,12 +1027,19 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                       }}
                       className="text-sm font-bold text-slate-900 bg-transparent border-b border-dashed border-slate-300 focus:outline-none focus:border-[#198754] max-w-full"
                     >
-                      {products.map((p) => (
+                      {allProducts.map((p) => (
                         <option key={p.code} value={p.code}>
-                          {p.name} (${p.base_price.toFixed(2)}/{getBillingUnitLabel(p.billing_unit)})
+                          {isSpecialProduct(p)
+                            ? `${p.name} (Precio manual)`
+                            : `${p.name} ($${p.base_price.toFixed(2)}/${getBillingUnitLabel(p.billing_unit)})`}
                         </option>
                       ))}
                     </select>
+                    {isSpecial && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                        Trabajo Especial
+                      </span>
+                    )}
                     {prod.status !== 'TARIFARIO' && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                         {prod.status}
@@ -1000,14 +1092,26 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                       ${computed ? computed.subtotal.toFixed(2) : '—'}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveLine(line.uid)}
-                    className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                    title="Eliminar partida"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicateLine(line.uid)}
+                      className="p-2 rounded-lg text-slate-400 hover:text-[#166534] hover:bg-[#E8F5E9] cursor-pointer"
+                      title="Duplicar partida"
+                      aria-label={`Duplicar partida ${idx + 1}`}
+                    >
+                      <Copy className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveLine(line.uid)}
+                      className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                      title="Eliminar partida"
+                      aria-label={`Eliminar partida ${idx + 1}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1569,6 +1673,30 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                   />
                 </div>
 
+                {isSpecial && (
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">
+                      Unidad
+                    </label>
+                    <select
+                      value={line.specialBillingUnit || 'piece'}
+                      onChange={(e) =>
+                        updateLine(line.uid, {
+                          specialBillingUnit: e.target.value as BillingUnit,
+                        })
+                      }
+                      aria-label={`Unidad de trabajo especial partida ${idx + 1}`}
+                      className="w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
+                    >
+                      {SPECIAL_UNIT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 {prod.billing_unit === 'm2' && (
                   <>
                     <div className="flex flex-col gap-1">
@@ -1728,10 +1856,11 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
 
               {/* Precio manual / negociado */}
               <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-100 text-xs">
-                <label className="flex items-center gap-1.5 text-slate-600 font-semibold cursor-pointer">
+                <label className={`flex items-center gap-1.5 font-semibold ${isSpecial ? 'text-amber-800' : 'text-slate-600 cursor-pointer'}`}>
                   <input
                     type="checkbox"
-                    checked={line.useOverridePrice}
+                    checked={isSpecial ? true : line.useOverridePrice}
+                    disabled={isSpecial}
                     onChange={(e) =>
                       updateLine(line.uid, {
                         useOverridePrice: e.target.checked,
@@ -1739,38 +1868,58 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
                       })
                     }
                   />
-                  <Tag className="w-3.5 h-3.5 text-slate-400" />
-                  Precio negociado / manual
+                  <Tag className={`w-3.5 h-3.5 ${isSpecial ? 'text-amber-600' : 'text-slate-400'}`} />
+                  {isSpecial ? 'Precio unitario manual (obligatorio)' : 'Precio negociado / manual'}
                 </label>
 
-                {line.useOverridePrice && (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={line.overrideUnitPrice}
-                      onChange={(e) =>
-                        updateLine(line.uid, { overrideUnitPrice: Number(e.target.value) })
-                      }
-                      className="w-24 px-2 py-1 border border-amber-300 bg-amber-50 rounded-lg font-mono font-bold text-xs"
-                    />
-                    <select
-                      value={line.priceSource === 'TARIFARIO' ? 'NEGOCIADO' : line.priceSource}
-                      onChange={(e) =>
-                        updateLine(line.uid, { priceSource: e.target.value as PriceSource })
-                      }
-                      className="px-2 py-1 border border-amber-300 bg-amber-50 rounded-lg text-[11px] font-bold"
-                    >
-                      <option value="NEGOCIADO">NEGOCIADO</option>
-                      <option value="MANUAL">MANUAL</option>
-                    </select>
+                {(isSpecial || line.useOverridePrice) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-amber-700 pointer-events-none">
+                        $
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={line.overrideUnitPrice}
+                        onChange={(e) =>
+                          updateLine(line.uid, { overrideUnitPrice: Number(e.target.value) })
+                        }
+                        aria-label={`Precio unitario manual partida ${idx + 1}`}
+                        className={`w-28 pl-5 pr-2 py-1 rounded-lg font-mono font-bold text-xs focus:outline-none ${
+                          line.overrideUnitPrice <= 0
+                            ? 'border-2 border-amber-500 ring-2 ring-amber-200 bg-amber-50 text-amber-950'
+                            : 'border border-amber-300 bg-amber-50 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                    {!isSpecial && (
+                      <select
+                        value={line.priceSource === 'TARIFARIO' ? 'NEGOCIADO' : line.priceSource}
+                        onChange={(e) =>
+                          updateLine(line.uid, { priceSource: e.target.value as PriceSource })
+                        }
+                        className="px-2 py-1 border border-amber-300 bg-amber-50 rounded-lg text-[11px] font-bold"
+                      >
+                        <option value="NEGOCIADO">NEGOCIADO</option>
+                        <option value="MANUAL">MANUAL</option>
+                      </select>
+                    )}
+                    {isSpecial && line.overrideUnitPrice <= 0 && (
+                      <span className="text-[11px] font-bold text-amber-800 inline-flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        Ingresa precio &gt; $0.00
+                      </span>
+                    )}
                   </div>
                 )}
 
                 {computed && (
                   <span className="ml-auto text-[11px] text-slate-500 font-mono">
-                    {computed.quantity} {computed.unit} × ${computed.unit_price.toFixed(2)} ({computed.price_source})
+                    {computed.quantity}{' '}
+                    {isSpecial ? getSpecialUnitLabel(computed.billing_unit) : computed.unit} × $
+                    {computed.unit_price.toFixed(2)} ({computed.price_source})
                   </span>
                 )}
               </div>
@@ -2073,6 +2222,16 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
           </div>
         </div>
 
+        {hasZeroPriceLine && (
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>
+              Hay partida(s) con precio $0.00. Asigna el precio unitario manual antes de generar la
+              cotización o el PDF.
+            </span>
+          </div>
+        )}
+
         <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-3 border-t border-slate-100">
           <button
             type="button"
@@ -2093,7 +2252,7 @@ export const CommercialQuoteBuilder: React.FC<CommercialQuoteBuilderProps> = ({
             </button>
             <button
               type="button"
-              disabled={isSubmitting || lines.length === 0 || Boolean(calcError)}
+              disabled={isSubmitting || lines.length === 0 || Boolean(calcError) || hasZeroPriceLine}
               onClick={() => handleSave(false)}
               className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-6 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >

@@ -51,6 +51,14 @@ export const QuoteDetailModal: React.FC<QuoteDetailModalProps> = ({
   };
 
   const handleDownloadPdf = async () => {
+    const hasZeroPrice = (quote.items || []).some((item) => Number(item.unit_price) <= 0);
+    if (hasZeroPrice) {
+      onShowNotification(
+        'No se puede generar el PDF mientras haya partidas con precio $0.00. Asigna el precio unitario primero.',
+        'error'
+      );
+      return;
+    }
     setGeneratingPdf(true);
     try {
       const filename = await downloadQuotePdf(quote);

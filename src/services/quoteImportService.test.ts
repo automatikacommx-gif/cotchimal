@@ -7,7 +7,9 @@ import {
   buildCleanImportedNotes,
   isAiOverloadedError,
   mapImportedItemsToPreloadedLines,
+  normalizeImportedItemsForPreview,
   resolveAiFunctionError,
+  SPECIAL_FALLBACK_WARNING,
 } from './quoteImportService';
 
 test('1. buildCatalogSummary genera arreglo compacto con code, name, billing_unit y category', () => {
@@ -154,4 +156,50 @@ test('4. buildCleanImportedNotes evita duplicados y aclara sustitución de grama
     volante4x4
   );
   assert.equal(exactMatch, '');
+});
+
+test('5. normalizeImportedItemsForPreview y mapeo convierten trabajos sin SKU en ESP-000 marcado', () => {
+  const preview = normalizeImportedItemsForPreview(
+    [
+      {
+        matched_code: null,
+        raw_description: '500 catálogos engrapados a caballo 24 págs 14.5x21 cm',
+        quantity: 500,
+        width_m: 0.145,
+        height_m: 0.21,
+        use_nesting: false,
+        notes: 'Portada couché 250g, interiores couché 135g',
+        confidence: 'LOW',
+      },
+      {
+        matched_code: 'ECO-001',
+        raw_description: '2 lonas 2x1 m',
+        quantity: 2,
+        width_m: 2,
+        height_m: 1,
+        use_nesting: false,
+        notes: 'Con ojillos',
+        confidence: 'HIGH',
+      },
+    ],
+    CATALOG_V4_SEED
+  );
+
+  assert.equal(preview[0].matched_code, 'ESP-000');
+  assert.equal(preview[0].selected, true);
+  assert.equal(preview[0].warning, SPECIAL_FALLBACK_WARNING);
+  assert.equal(preview[1].matched_code, 'ECO-001');
+  assert.equal(preview[1].selected, true);
+
+  const mapped = mapImportedItemsToPreloadedLines(preview, CATALOG_V4_SEED);
+  assert.equal(mapped.length, 2);
+  assert.equal(mapped[0].productCode, 'ESP-000');
+  assert.equal(mapped[0].quantity, 500);
+  assert.equal(mapped[0].specialBillingUnit, 'piece');
+  assert.equal(mapped[0].useOverridePrice, true);
+  assert.equal(mapped[0].overrideUnitPrice, 0);
+  assert.equal(mapped[0].priceSource, 'MANUAL');
+  assert.equal(mapped[0].useNesting, false);
+  assert.match(mapped[0].notes || '', /catálogos engrapados a caballo/i);
+  assert.match(mapped[0].notes || '', /Portada couché 250g/i);
 });

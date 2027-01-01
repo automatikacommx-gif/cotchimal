@@ -14,14 +14,19 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { getBillingUnitLabel } from '../engine/commercialPricingEngine';
+import {
+  getBillingUnitLabel,
+  SPECIAL_PRODUCT_CODE,
+} from '../engine/commercialPricingEngine';
 import {
   AI_OVERLOADED_USER_MESSAGE,
   ImportedClientHint,
   ImportedQuoteItem,
   isAiOverloadedError,
   mapImportedItemsToPreloadedLines,
+  normalizeImportedItemsForPreview,
   parseQuoteRequest,
+  SPECIAL_FALLBACK_WARNING,
 } from '../services/quoteImportService';
 import { CatalogProduct } from '../types/catalog';
 import type { PreloadedQuoteLine } from './SignageVinylCalculator';
@@ -92,10 +97,10 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
         catalog,
       });
 
-      const nextRows: PreviewRow[] = parsed.items.map((item, idx) => ({
+      const normalized = normalizeImportedItemsForPreview(parsed.items, catalog);
+      const nextRows: PreviewRow[] = normalized.map((item, idx) => ({
         ...item,
         rowId: `imp-${Date.now()}-${idx}`,
-        selected: Boolean(item.matched_code),
       }));
 
       setProjectTitle(parsed.project_title || '');
@@ -369,8 +374,12 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {rows.map((row) => {
+                        const isSpecial = row.matched_code === SPECIAL_PRODUCT_CODE;
                         const needsReview =
-                          row.confidence !== 'HIGH' || !row.matched_code || Boolean(row.warning);
+                          row.confidence !== 'HIGH' ||
+                          !row.matched_code ||
+                          isSpecial ||
+                          Boolean(row.warning);
                         return (
                           <tr
                             key={row.rowId}
@@ -415,19 +424,29 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
                                 value={row.matched_code || ''}
                                 onChange={(e) => {
                                   const nextCode = e.target.value || null;
+                                  const switchedToSpecial = nextCode === SPECIAL_PRODUCT_CODE;
                                   updateRow(row.rowId, {
                                     matched_code: nextCode,
                                     selected: Boolean(nextCode),
                                     confidence: nextCode ? row.confidence : 'LOW',
+                                    use_nesting: switchedToSpecial ? false : row.use_nesting,
+                                    warning: switchedToSpecial
+                                      ? SPECIAL_FALLBACK_WARNING
+                                      : row.warning === SPECIAL_FALLBACK_WARNING
+                                      ? null
+                                      : row.warning,
                                   });
                                 }}
                                 className={`w-full px-2 py-1.5 rounded-lg border text-[11px] font-semibold ${
-                                  !row.matched_code
+                                  !row.matched_code || isSpecial
                                     ? 'bg-amber-50 border-amber-300 text-amber-900'
                                     : 'bg-white border-slate-200 text-slate-800'
                                 }`}
                               >
                                 <option value="">-- Seleccionar producto --</option>
+                                <option value={SPECIAL_PRODUCT_CODE}>
+                                  ESP-000 · Trabajo Especial / A la medida (Precio manual)
+                                </option>
                                 {catalog.map((p) => (
                                   <option key={p.code} value={p.code}>
                                     {p.code} · {p.name} (${p.base_price.toFixed(0)}/
@@ -485,17 +504,20 @@ export const ImportQuoteModal: React.FC<ImportQuoteModalProps> = ({
                             <td className="py-2.5 px-2 text-center">
                               <button
                                 type="button"
+                                disabled={isSpecial}
                                 onClick={() =>
                                   updateRow(row.rowId, { use_nesting: !row.use_nesting })
                                 }
-                                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
-                                  row.use_nesting
-                                    ? 'bg-[#166534] text-white border-[#166534]'
-                                    : 'bg-slate-50 text-slate-500 border-slate-200'
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold ${
+                                  isSpecial
+                                    ? 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed'
+                                    : row.use_nesting
+                                    ? 'bg-[#166534] text-white border-[#166534] cursor-pointer'
+                                    : 'bg-slate-50 text-slate-500 border-slate-200 cursor-pointer'
                                 }`}
                               >
                                 <Grid2x2 className="w-3 h-3" />
-                                <span>{row.use_nesting ? 'Sí' : 'No'}</span>
+                                <span>{!isSpecial && row.use_nesting ? 'Sí' : 'No'}</span>
                               </button>
                             </td>
                           </tr>
